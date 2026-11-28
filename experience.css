@@ -359,7 +359,7 @@ body.modal-open .back-to-top, body.mobile-menu-open .back-to-top, body.image-lig
 }
 .admin-project-download-fields legend { padding: 0 .4rem; color: var(--text-soft); font-size: .85rem; font-weight: 700; }
 .admin-project-download-fields > p { margin: 0 0 .9rem; color: var(--text-muted); font-size: .78rem; line-height: 1.6; }
-.admin-project-download-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+.admin-project-download-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
 .admin-project-download-grid .field { min-width: 0; }
 .admin-project-download-grid input { width: 100%; min-width: 0; }
 .admin-project-download-grid .field > span > i { margin-right: .3rem; color: var(--accent-light); }

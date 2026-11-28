@@ -74,10 +74,11 @@ function links(markup) {
 const platforms = [
     ['app_url', 'Windows', 'admin-project-app-url'],
     ['android_url', 'Android', 'admin-project-android-url'],
-    ['mac_url', 'Mac', 'admin-project-mac-url']
+    ['mac_url', 'Mac', 'admin-project-mac-url'],
+    ['prerequisites_url', 'Prérequis', 'admin-project-prerequisites-url']
 ];
 
-for (let mask = 0; mask < 8; mask++) {
+for (let mask = 0; mask < 16; mask++) {
     test('only populated platforms appear in cards and details: combination ' + mask, () => {
         const { ctx, get } = harness();
         const row = { id: 1, name: 'Application', category: 'application', tags: [], features: [] };
@@ -92,8 +93,8 @@ for (let mask = 0; mask < 8; mask++) {
         ctx.openProjectModal(0);
         assert.deepEqual(links(get('projects-container').innerHTML), expected);
         assert.deepEqual(links(get('project-modal-body').innerHTML), expected);
-        assert.equal(ctx.projectStatus(project), mask ? 'available' : 'development');
-        assert.equal(ctx.renderProjectDownloads(project).includes('Télécharger pour'), Boolean(mask));
+        assert.equal(ctx.projectStatus(project), mask & 7 ? 'available' : 'development');
+        assert.equal(ctx.renderProjectDownloads(project).includes('class="project-downloads"'), Boolean(mask));
     });
 }
 test('legacy links remain Windows downloads', () => {
@@ -155,6 +156,7 @@ test('old database rows remain editable before the migration', async () => {
     assert.equal(ctx.saved.payload.app_url, 'https://example.com/app.exe');
     assert.ok(!Object.hasOwn(ctx.saved.payload, 'android_url'));
     assert.ok(!Object.hasOwn(ctx.saved.payload, 'mac_url'));
+    assert.ok(!Object.hasOwn(ctx.saved.payload, 'prerequisites_url'));
     assert.equal(get('admin-project-mac-url').value, '');
 });
 test('invalid links are rejected before uploading or saving', async () => {
@@ -176,4 +178,63 @@ test('a missing migration is reported and leaves entered links available', async
     assert.equal(ctx.afterSave, undefined);
     assert.equal(get('admin-project-android-url').value, 'https://example.com/app.apk');
     assert.equal(ctx.adminBusy, false);
+});
+
+test('the optional prerequisite link can be loaded, saved and removed', async () => {
+    const { ctx, get } = harness();
+    const row = { id: 23, name: 'Projet test', app_url: 'https://example.com/app.exe', prerequisites_url: 'https://example.com/requirements' };
+    ctx.adminCache.projects = [row];
+    ctx.editAdminProject(23);
+    assert.equal(get('admin-project-prerequisites-url').value, row.prerequisites_url);
+    get('admin-project-prerequisites-url').value = ' https://example.com/new-requirements ';
+    await ctx.handleProjectSave({ preventDefault() {} });
+    assert.equal(ctx.saved.payload.prerequisites_url, 'https://example.com/new-requirements');
+    assert.equal(ctx.saved.payload.app_url, row.app_url);
+    assert.equal(get('admin-project-prerequisites-url').value, '');
+    let project = ctx.mapProjectRow(ctx.saved.payload);
+    assert.deepEqual(links(ctx.renderProjectDownloads(project)), ['Windows', 'Prérequis']);
+    assert.match(ctx.renderProjectDownloads(project), /Accéder aux prérequis de Projet test/);
+    ctx.adminCache.projects = [{ id: 23, ...ctx.saved.payload }];
+    ctx.editAdminProject(23);
+    get('admin-project-prerequisites-url').value = '';
+    await ctx.handleProjectSave({ preventDefault() {} });
+    assert.equal(ctx.saved.payload.prerequisites_url, null);
+    project = ctx.mapProjectRow(ctx.saved.payload);
+    assert.deepEqual(links(ctx.renderProjectDownloads(project)), ['Windows']);
+});
+
+test('a prerequisite link does not imply that the app is downloadable', () => {
+    const { ctx } = harness();
+    const project = ctx.mapProjectRow({ name: 'Projet test', prerequisites_url: 'https://example.com/requirements' });
+    assert.deepEqual(links(ctx.renderProjectDownloads(project)), ['Prérequis']);
+    assert.equal(ctx.projectStatus(project), 'development');
+});
+
+test('empty prerequisite fields never supply an automatic app dependency', () => {
+    const { ctx, get } = harness();
+    for (const name of ['Projet test', 'Traverse']) {
+        const row = { id: 8, name, app_url: 'https://example.com/app.exe' };
+        ctx.adminCache.projects = [row];
+        ctx.editAdminProject(8);
+        assert.equal(get('admin-project-prerequisites-url').value, '');
+        assert.deepEqual(links(ctx.renderProjectDownloads(ctx.mapProjectRow(row))), ['Windows']);
+    }
+});
+
+test('invalid prerequisite URLs are rejected before saving', async () => {
+    const { ctx, get } = harness();
+    get('admin-project-prerequisites-url').value = 'javascript:alert(1)';
+    await ctx.handleProjectSave({ preventDefault() {} });
+    assert.equal(ctx.saved, undefined);
+    assert.match(ctx.message, /Prérequis.*valide/);
+});
+
+test('missing prerequisite column does not discard the entered link', async () => {
+    const { ctx, get } = harness();
+    get('admin-project-prerequisites-url').value = 'https://example.com/requirements';
+    ctx.saveError = { code: 'PGRST204', message: "Could not find the 'prerequisites_url' column of 'projects' in the schema cache" };
+    await ctx.handleProjectSave({ preventDefault() {} });
+    assert.match(ctx.message, /doivent être activés/);
+    assert.equal(get('admin-project-prerequisites-url').value, 'https://example.com/requirements');
+    assert.equal(ctx.afterSave, undefined);
 });

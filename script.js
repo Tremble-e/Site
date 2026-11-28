@@ -458,7 +458,8 @@ const projectStatusDescriptions = {
 const PROJECT_DOWNLOAD_PLATFORMS = [
     { key: 'windowsUrl', column: 'app_url', field: 'admin-project-app-url', label: 'Windows', icon: 'fa-brands fa-windows' },
     { key: 'androidUrl', column: 'android_url', field: 'admin-project-android-url', label: 'Android', icon: 'fa-brands fa-android' },
-    { key: 'macUrl', column: 'mac_url', field: 'admin-project-mac-url', label: 'Mac', icon: 'fa-brands fa-apple' }
+    { key: 'macUrl', column: 'mac_url', field: 'admin-project-mac-url', label: 'Mac', icon: 'fa-brands fa-apple' },
+    { key: 'prerequisitesUrl', column: 'prerequisites_url', field: 'admin-project-prerequisites-url', label: 'Prérequis', icon: 'fa-solid fa-list-check' }
 ];
 
 function projectDownloads(project) {
@@ -479,12 +480,14 @@ function renderProjectDownloads(project) {
     if (!downloads.length) return '';
     const links = downloads.map(download =>
         '<a href="' + escapeHtmlAttribute(download.url) + '" class="primary-btn project-download-link" target="_blank" rel="noopener noreferrer" aria-label="' +
-        escapeHtmlAttribute('Télécharger ' + (project.name || 'le projet') + ' pour ' + download.label) + '">' +
+        escapeHtmlAttribute(download.key === 'prerequisitesUrl'
+            ? 'Accéder aux prérequis de ' + (project.name || 'ce projet')
+            : 'Télécharger ' + (project.name || 'le projet') + ' pour ' + download.label) + '">' +
         '<i class="' + download.icon + '" aria-hidden="true"></i><span>' + download.label + '</span></a>'
     ).join('');
     return '<div class="project-downloads" role="group" aria-label="' +
         escapeHtmlAttribute('Téléchargements de ' + (project.name || 'ce projet')) + '">' +
-        '<span class="project-downloads-label">Télécharger pour</span><div class="project-download-links">' + links + '</div></div>';
+        '<span class="project-downloads-label">Téléchargements</span><div class="project-download-links">' + links + '</div></div>';
 }
 
 function projectDownloadPayload(previous = null) {
@@ -504,7 +507,7 @@ function projectDownloadPayload(previous = null) {
 
 function projectStatus(project) {
     if (project && project.status && projectStatusLabels[project.status]) return project.status;
-    return projectDownloads(project).length ? 'available' : 'development';
+    return projectDownloads(project).some(download => download.key !== 'prerequisitesUrl') ? 'available' : 'development';
 }
 
 function setBodyModalState() {
@@ -3221,6 +3224,7 @@ function mapProjectRow(row) {
         windowsUrl: row.app_url || '',
         androidUrl: row.android_url || '',
         macUrl: row.mac_url || '',
+        prerequisitesUrl: row.prerequisites_url || '',
         devUrl: row.dev_url || '',
         sortOrder: Number(row.sort_order || 0)
     };
@@ -4413,9 +4417,9 @@ async function handleProjectSave(event) {
     } catch (error) {
         if (uploaded?.path) await removeStorageFile(STORAGE_BUCKETS.assets, uploaded.path);
         const missingDownloadColumns = ['PGRST204', '42703'].includes(error.code)
-            && /android_url|mac_url/i.test(error.message || '');
+            && /android_url|mac_url|prerequisites_url/i.test(error.message || '');
         setAdminStatus(missingDownloadColumns
-            ? 'Les téléchargements Android et Mac doivent être activés dans la base avant leur enregistrement.'
+            ? 'Les nouveaux liens de téléchargement doivent être activés dans la base avant leur enregistrement.'
             : error.message || 'Erreur lors de l’enregistrement.', 'error');
     } finally {
         setAdminBusy(false);
