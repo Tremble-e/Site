@@ -317,22 +317,55 @@ body.modal-open .back-to-top, body.mobile-menu-open .back-to-top, body.image-lig
     border-color: var(--glass-border);
 }
 
-/* Only platforms with a valid configured link appear. */
 .project-actions { flex-wrap: wrap; }
-.project-actions > .project-downloads { flex: 1 1 100%; }
-.project-downloads { width: 100%; min-width: 0; }
-.project-downloads-label {
-    display: block;
-    margin: .35rem 0 .45rem;
-    color: var(--text-muted);
-    font-size: .7rem;
-    font-weight: 650;
-}
-.project-download-links { display: flex; flex-wrap: wrap; gap: .4rem; }
-.project-download-links > .project-download-link {
-    flex: 1 1 80px;
+.project-actions > .project-download-button { flex: 1 0 100%; min-height: 44px; }
+.project-downloads {
+    display: grid;
+    gap: .85rem;
     min-width: 0;
-    min-height: 42px;
+    margin-top: 1rem;
+    padding: 1rem;
+    border: 1px solid rgba(var(--accent-rgb), .21);
+    border-radius: 14px;
+    background: linear-gradient(145deg, rgba(var(--accent-rgb), .075), transparent 70%), var(--glass-bg);
+}
+.project-downloads h3 { font-size: 1.05rem; scroll-margin-top: .5rem; }
+.project-downloads h4 { margin-bottom: .35rem; color: var(--text-soft); font-size: .82rem; }
+.project-prerequisites p { margin-bottom: .55rem; color: var(--text-muted); font-size: .78rem; }
+.project-prerequisites ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: .42rem;
+    list-style: none;
+}
+.project-prerequisite-link {
+    display: grid;
+    grid-template-columns: 1rem minmax(0, 1fr) 1rem;
+    align-items: center;
+    gap: .6rem;
+    height: 100%;
+    min-height: 50px;
+    padding: .55rem .7rem;
+    border: 1px solid var(--glass-border);
+    border-radius: 9px;
+    color: var(--text-color);
+    background: rgba(var(--theme-bg-rgb), .45);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.project-prerequisite-link:hover, .project-prerequisite-link:focus-visible {
+    border-color: rgba(var(--accent-rgb), .5);
+    background: rgba(var(--accent-rgb), .12);
+}
+.project-prerequisite-link i { color: var(--accent-light); font-size: .8rem; }
+.project-prerequisite-link strong { display: block; font-size: .8rem; }
+.project-prerequisite-link small { display: block; color: var(--text-muted); font-size: .68rem; }
+.project-platform-downloads:has(h4) { padding-top: .75rem; border-top: 1px solid var(--glass-border); }
+.project-download-links { display: flex; flex-wrap: wrap; gap: .5rem; }
+.project-download-links > .project-download-link {
+    flex: 1 1 105px;
+    min-width: 0;
+    min-height: 44px;
     padding: .65rem .55rem;
     gap: .4rem;
     border: 1px solid rgba(var(--accent-rgb), .28);
@@ -348,8 +381,6 @@ body.modal-open .back-to-top, body.mobile-menu-open .back-to-top, body.image-lig
     border-color: rgba(var(--accent-rgb), .5);
     box-shadow: none;
 }
-.project-modal-actions > .project-downloads { flex: 1 1 100%; margin-bottom: .35rem; }
-.project-modal-actions .project-download-link { min-width: 0; }
 .admin-project-download-fields {
     min-width: 0;
     margin: .2rem 0;
@@ -363,6 +394,23 @@ body.modal-open .back-to-top, body.mobile-menu-open .back-to-top, body.image-lig
 .admin-project-download-grid .field { min-width: 0; }
 .admin-project-download-grid input { width: 100%; min-width: 0; }
 .admin-project-download-grid .field > span > i { margin-right: .3rem; color: var(--accent-light); }
+.admin-project-prerequisites { display: grid; gap: .5rem; margin-bottom: .65rem; }
+.admin-project-prerequisites:empty { margin-bottom: 0; }
+.admin-project-prerequisite {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) auto;
+    align-items: end;
+    gap: .55rem;
+    padding: .65rem;
+    border: 1px solid var(--glass-border);
+    border-radius: 10px;
+    background: rgba(var(--accent-rgb), .04);
+}
+.admin-project-prerequisite [data-prerequisite-remove] { width: 42px; height: 42px; }
 @media (max-width: 700px) {
     .admin-project-download-grid { grid-template-columns: minmax(0, 1fr); }
+    .admin-project-prerequisite { grid-template-columns: minmax(0, 1fr) 44px; }
+    .admin-project-prerequisite .field:nth-child(2) { grid-column: 1; }
+    .admin-project-prerequisite [data-prerequisite-remove] { grid-area: 2 / 2; width: 44px; }
+    .project-downloads { padding: .8rem; }
 }

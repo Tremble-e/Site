@@ -24,7 +24,7 @@
 <link href="forum.css?v=2.38.3" rel="stylesheet"/>
 <link href="forum_v2.css?v=2.38.3" rel="stylesheet"/>
 <link href="planning.css?v=2.38.3" rel="stylesheet"/>
-<link href="experience.css?v=2.39.1" rel="stylesheet"/>
+<link href="experience.css?v=2.41.0" rel="stylesheet"/>
 <link href="admin-tools.css?v=2.40.0" rel="stylesheet"/>
 <link href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" rel="stylesheet"/>
 </head>
@@ -1372,8 +1372,20 @@
 <label class="field"><span><i class="fa-brands fa-windows" aria-hidden="true"></i> Windows</span><input id="admin-project-app-url" placeholder="https://…" type="url"/></label>
 <label class="field"><span><i class="fa-brands fa-android" aria-hidden="true"></i> Android</span><input id="admin-project-android-url" placeholder="https://…" type="url"/></label>
 <label class="field"><span><i class="fa-brands fa-apple" aria-hidden="true"></i> Mac</span><input id="admin-project-mac-url" placeholder="https://…" type="url"/></label>
-<label class="field"><span><i class="fa-solid fa-list-check" aria-hidden="true"></i> Prérequis</span><input id="admin-project-prerequisites-url" placeholder="https://…" type="url"/></label>
 </div>
+</fieldset>
+<fieldset class="field-wide admin-project-download-fields">
+<legend>Prérequis</legend>
+<p>Ajoutez un nom et un lien pour chaque élément nécessaire à l’installation ou au lancement.</p>
+<div class="admin-project-prerequisites" id="admin-project-prerequisites"></div>
+<button class="secondary-btn compact-btn" id="admin-project-add-prerequisite" type="button"><i class="fa-solid fa-plus" aria-hidden="true"></i> Ajouter un prérequis</button>
+<template id="admin-project-prerequisite-template">
+<div class="admin-project-prerequisite" data-prerequisite-row>
+<label class="field"><span>Nom du prérequis</span><input data-prerequisite-name maxlength="120" type="text"/></label>
+<label class="field"><span>Lien du prérequis</span><input data-prerequisite-url placeholder="https://…" type="url"/></label>
+<button aria-label="Retirer le prérequis" class="icon-btn danger-btn" data-prerequisite-remove type="button"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+</div>
+</template>
 </fieldset>
 <label class="field field-wide"><span>Lien du code source</span><input id="admin-project-dev-url" placeholder="https://github.com/…" type="url"/></label>
 </div>
@@ -1562,12 +1574,12 @@
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="pdf-reader.js?v=2.36.36"></script>
-<script src="script.js?v=2.40.0"></script>
+<script src="script.js?v=2.41.0"></script>
 <script src="image-viewer.js?v=2.38.3"></script>
 <script src="planning.js?v=2.36.31"></script>
 <script src="forum.js?v=2.40.0"></script>
 <script src="forum_v2.js?v=2.40.0"></script>
-<script src="admin-tools.js?v=2.40.0"></script>
+<script src="admin-tools.js?v=2.41.0"></script>
 
 <div aria-labelledby="site-pdf-reader-title" aria-modal="true" class="site-pdf-reader" hidden id="site-pdf-reader" role="dialog">
 <div class="site-pdf-reader-backdrop" data-pdf-reader-close></div>

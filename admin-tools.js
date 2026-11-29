@@ -488,6 +488,8 @@
         } else if (root.matches('.project-card')) {
             const detail = root.querySelector('.project-actions .detail-btn');
             if (detail) actions.push(action('Voir le détail', 'fa-regular fa-eye', () => detail.click()));
+            const downloads = root.querySelector('[data-project-downloads]');
+            if (downloads) actions.push(action(downloads.textContent.trim(), downloads.querySelector('i').className, () => downloads.click()));
             actions.push(...existingActions(root, '.project-actions a'));
             if (fullAdmin()) actions.push(action('Modifier l’application', 'fa-solid fa-pen', () => openEditorFromSite('projects', () => editAdminProject(root.dataset.projectId))));
         } else if (root.matches('[data-site-subject]')) {
@@ -566,7 +568,7 @@
             const box = button.getBoundingClientRect();
             openMenu(root, button, box.right - 230, box.bottom + 6);
         });
-        host.append(button);
+        host.insertBefore(button, host.matches('.project-actions') ? host.querySelector('[data-project-downloads]') : null);
         if (root.closest('#adminModal')) host.classList.add('site-actions-managed');
     }
 

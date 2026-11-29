@@ -434,43 +434,78 @@ const projectStatusDescriptions = {
 const PROJECT_DOWNLOAD_PLATFORMS = [
     { key: 'windowsUrl', column: 'app_url', field: 'admin-project-app-url', label: 'Windows', icon: 'fa-brands fa-windows' },
     { key: 'androidUrl', column: 'android_url', field: 'admin-project-android-url', label: 'Android', icon: 'fa-brands fa-android' },
-    { key: 'macUrl', column: 'mac_url', field: 'admin-project-mac-url', label: 'Mac', icon: 'fa-brands fa-apple' },
-    { key: 'prerequisitesUrl', column: 'prerequisites_url', field: 'admin-project-prerequisites-url', label: 'Prérequis', icon: 'fa-solid fa-list-check' }
+    { key: 'macUrl', column: 'mac_url', field: 'admin-project-mac-url', label: 'Mac', icon: 'fa-brands fa-apple' }
 ];
+
+function projectDownloadUrl(value) {
+    const url = typeof value === 'string' ? value.trim() : '';
+    if (!safeExternalLink(url)) return '';
+    try { return new URL(url).hostname ? url : ''; }
+    catch { return ''; }
+}
 
 function projectDownloads(project) {
     return PROJECT_DOWNLOAD_PLATFORMS.flatMap(platform => {
-        const rawUrl = project?.[platform.key] ?? (platform.key === 'windowsUrl' ? project?.appUrl : '');
-        const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
-        if (!safeExternalLink(url)) return [];
-        try {
-            const parsed = new URL(url);
-            if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) return [];
-        } catch { return []; }
-        return [{ ...platform, url }];
+        const url = projectDownloadUrl(project?.[platform.key] ?? (platform.key === 'windowsUrl' ? project?.appUrl : ''));
+        return url ? [{ ...platform, url }] : [];
+    });
+}
+
+function projectPrerequisites(row) {
+    const inputs = Array.isArray(row?.prerequisites) ? row.prerequisites
+        : [{ name: 'Voir les prérequis', url: row?.prerequisites_url }];
+    return inputs.flatMap(input => {
+        const name = typeof input?.name === 'string' ? input.name.trim() : '';
+        const url = projectDownloadUrl(input?.url);
+        return name && url ? [{ name, url }] : [];
     });
 }
 
 function renderProjectDownloads(project) {
     const downloads = projectDownloads(project);
-    if (!downloads.length) return '';
+    const prerequisites = projectPrerequisites(project);
+    if (!downloads.length && !prerequisites.length) return '';
     const links = downloads.map(download =>
         '<a href="' + escapeHtmlAttribute(download.url) + '" class="primary-btn project-download-link" target="_blank" rel="noopener noreferrer" aria-label="' +
-        escapeHtmlAttribute(download.key === 'prerequisitesUrl'
-            ? 'Accéder aux prérequis de ' + (project.name || 'ce projet')
-            : 'Télécharger ' + (project.name || 'le projet') + ' pour ' + download.label) + '">' +
+        escapeHtmlAttribute('Télécharger ' + (project.name || 'le projet') + ' pour ' + download.label) + '">' +
         '<i class="' + download.icon + '" aria-hidden="true"></i><span>' + download.label + '</span></a>'
     ).join('');
-    return '<div class="project-downloads" role="group" aria-label="' +
-        escapeHtmlAttribute('Téléchargements de ' + (project.name || 'ce projet')) + '">' +
-        '<span class="project-downloads-label">Téléchargements</span><div class="project-download-links">' + links + '</div></div>';
+    const required = prerequisites.map(({ name, url }) =>
+        '<li><a class="project-prerequisite-link" href="' + escapeHtmlAttribute(url) + '" target="_blank" rel="noopener noreferrer">' +
+        '<i class="fa-solid fa-link" aria-hidden="true"></i><span><strong>' + escapeHtmlAttribute(name) +
+        '</strong><small>' + escapeHtmlAttribute(new URL(url).hostname) + '</small></span>' +
+        '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></li>'
+    ).join('');
+    return '<section class="project-downloads" aria-labelledby="project-downloads-title">' +
+        '<h3 id="project-downloads-title" tabindex="-1">' + (downloads.length ? 'Téléchargements' : 'Prérequis') + '</h3>' +
+        (required ? '<div class="project-prerequisites">' +
+            (downloads.length ? '<h4>Prérequis</h4>' : '') +
+            '<p>À vérifier avant d’installer ou de lancer l’application.</p><ul>' + required + '</ul></div>' : '') +
+        (links ? '<div class="project-platform-downloads">' + (required ? '<h4>Choisir une version</h4>' : '') +
+            '<div class="project-download-links">' + links + '</div></div>' : '') + '</section>';
+}
+
+function projectPrerequisitePayload(previous) {
+    const prerequisites = [];
+    for (const [index, row] of [...document.querySelectorAll('#admin-project-prerequisites [data-prerequisite-row]')].entries()) {
+        const name = row.querySelector('[data-prerequisite-name]').value.trim();
+        const address = row.querySelector('[data-prerequisite-url]').value.trim();
+        if (!name && !address) continue;
+        const url = projectDownloadUrl(address);
+        if (!name || !url) throw new Error('Prérequis ' + (index + 1) + ' : renseignez un nom et un lien http:// ou https:// valide.');
+        prerequisites.push({ name, url });
+    }
+    const columnKnown = (previous && Object.hasOwn(previous, 'prerequisites'))
+        || adminCache.projects.some(project => Object.hasOwn(project, 'prerequisites'));
+    if (!columnKnown && JSON.stringify(prerequisites) === JSON.stringify(projectPrerequisites(previous))) return {};
+    return { prerequisites, prerequisites_url: prerequisites[0]?.url || null };
 }
 
 function projectDownloadPayload(previous = null) {
     const payload = {};
     for (const platform of PROJECT_DOWNLOAD_PLATFORMS) {
         const url = document.getElementById(platform.field).value.trim();
-        if (url && !projectDownloads({ [platform.key]: url }).length) {
+        if (url && !projectDownloadUrl(url)) {
             throw new Error('Le lien ' + platform.label + ' doit être une adresse http:// ou https:// valide.');
         }
         // Keep old projects editable until the additional columns are installed.
@@ -478,12 +513,12 @@ function projectDownloadPayload(previous = null) {
             || adminCache.projects.some(project => Object.hasOwn(project, platform.column));
         if (platform.column === 'app_url' || url || columnKnown) payload[platform.column] = url || null;
     }
-    return payload;
+    return { ...payload, ...projectPrerequisitePayload(previous) };
 }
 
 function projectStatus(project) {
     if (project && project.status && projectStatusLabels[project.status]) return project.status;
-    return projectDownloads(project).some(download => download.key !== 'prerequisitesUrl') ? 'available' : 'development';
+    return projectDownloads(project).length ? 'available' : 'development';
 }
 
 function setBodyModalState() {
@@ -860,7 +895,13 @@ function renderProjects() {
             ? `<img src="${escapeHtmlAttribute(project.logoUrl)}" alt="" class="project-logo" loading="lazy">`
             : `<i class="${escapeHtmlAttribute(project.icon)}" aria-hidden="true"></i>`;
         const tags = project.tags.map(tag => `<span class="tech-chip">${escapeHtmlAttribute(tag)}</span>`).join('');
-        const downloads = renderProjectDownloads(project);
+        const hasPlatforms = projectDownloads(project).length > 0;
+        const hasPrerequisites = projectPrerequisites(project).length > 0;
+        const downloadButton = hasPlatforms || hasPrerequisites
+            ? '<button class="primary-btn project-download-button" type="button" data-project-downloads onclick="openProjectModal(' + index + ', true)">' +
+                '<i class="fa-solid ' + (hasPlatforms ? 'fa-download' : 'fa-list-check') + '" aria-hidden="true"></i>' +
+                (hasPlatforms ? 'Téléchargements' : 'Prérequis') + '</button>'
+            : '';
         const source = safeExternalLink(project.devUrl)
             ? `<a href="${escapeHtmlAttribute(project.devUrl)}" class="project-mini-link" target="_blank" rel="noopener" data-tooltip="Voir le code source" aria-label="Code source de ${escapeHtmlAttribute(project.name)}"><i class="fa-solid fa-code"></i></a>`
             : '';
@@ -880,7 +921,7 @@ function renderProjects() {
                     <div class="project-actions">
                         <button class="detail-btn" type="button" onclick="openProjectModal(${index})"><i class="fa-regular fa-eye"></i> Voir le détail</button>
                         ${source}
-                        ${downloads}
+                        ${downloadButton}
                     </div>
                 </div>
             </article>
@@ -901,7 +942,9 @@ function renderProjects() {
     }
 }
 
-function openProjectModal(index) {
+let projectModalReturnFocus;
+
+function openProjectModal(index, showDownloads = false) {
     const project = myProjects[index];
     const modal = document.getElementById('projectModal');
     const body = document.getElementById('project-modal-body');
@@ -916,11 +959,10 @@ function openProjectModal(index) {
 
     const actions = [];
     const downloads = renderProjectDownloads(project);
-    if (downloads) actions.push(downloads);
     if (safeExternalLink(project.devUrl)) {
         actions.push(`<a href="${escapeHtmlAttribute(project.devUrl)}" class="secondary-btn" target="_blank" rel="noopener"><i class="fa-solid fa-code"></i> Code source</a>`);
     }
-    if (!actions.length) {
+    if (!actions.length && !downloads) {
         actions.push('<span class="project-unavailable"><i class="fa-solid fa-clock"></i> Liens non disponibles pour le moment</span>');
     }
 
@@ -933,6 +975,7 @@ function openProjectModal(index) {
                 <p>${escapeHtmlAttribute(project.description)}</p>
             </div>
         </div>
+        ${downloads}
         <section class="project-modal-section">
             <h3>Catégorie & univers</h3>
             <div class="project-tech"><span class="tech-chip">${categoryLabels[project.category] || 'Projet'}</span>${tags}</div>
@@ -941,18 +984,27 @@ function openProjectModal(index) {
             <h3>Fonctionnalités</h3>
             <ul class="project-feature-list">${features}</ul>
         </section>
-        <div class="project-modal-actions">${actions.join('')}</div>
+        ${actions.length ? '<div class="project-modal-actions">' + actions.join('') + '</div>' : ''}
     `;
 
+    if (!modal.classList.contains('active')) projectModalReturnFocus = document.activeElement;
     modal.classList.add('active');
     setBodyModalState();
-    modal.querySelector('.modal-close-btn')?.focus();
+    const content = modal.querySelector('.project-modal-content');
+    if (content) content.scrollTop = 0;
+    const heading = showDownloads ? modal.querySelector('#project-downloads-title') : null;
+    if (heading) heading.scrollIntoView({ block: 'start' });
+    (heading || modal.querySelector('.modal-close-btn'))?.focus({ preventScroll: true });
 }
 
 function closeProjectModal(event) {
     if (event && !isRealModalBackdropClick(event)) return;
-    document.getElementById('projectModal')?.classList.remove('active');
+    const modal = document.getElementById('projectModal');
+    if (!modal?.classList.contains('active')) return;
+    modal.classList.remove('active');
     setBodyModalState();
+    if (projectModalReturnFocus?.isConnected) projectModalReturnFocus.focus({ preventScroll: true });
+    projectModalReturnFocus = null;
 }
 
 window.openProjectModal = openProjectModal;
@@ -3202,7 +3254,7 @@ function mapProjectRow(row) {
         windowsUrl: row.app_url || '',
         androidUrl: row.android_url || '',
         macUrl: row.mac_url || '',
-        prerequisitesUrl: row.prerequisites_url || '',
+        prerequisites: projectPrerequisites(row),
         devUrl: row.dev_url || '',
         sortOrder: Number(row.sort_order || 0)
     };
@@ -4023,8 +4075,18 @@ function editAdminInfo(id) {
     showAdminEditor('info', true);
 }
 
+function appendAdminProjectPrerequisite(prerequisite = null) {
+    const row = document.getElementById('admin-project-prerequisite-template').content.firstElementChild.cloneNode(true);
+    const name = row.querySelector('[data-prerequisite-name]');
+    name.value = prerequisite?.name || '';
+    row.querySelector('[data-prerequisite-url]').value = prerequisite?.url || '';
+    document.getElementById('admin-project-prerequisites').append(row);
+    return name;
+}
+
 function resetAdminProjectForm() {
     document.getElementById('admin-project-form')?.reset();
+    document.getElementById('admin-project-prerequisites').replaceChildren();
     document.getElementById('admin-project-id').value = '';
     document.getElementById('admin-project-storage-path').value = '';
     document.getElementById('admin-project-icon').value = 'fa-solid fa-laptop-code';
@@ -4052,6 +4114,7 @@ function editAdminProject(id) {
     PROJECT_DOWNLOAD_PLATFORMS.forEach(platform => {
         document.getElementById(platform.field).value = project[platform.column] || '';
     });
+    projectPrerequisites(project).forEach(appendAdminProjectPrerequisite);
     document.getElementById('admin-project-dev-url').value = project.dev_url || '';
     document.getElementById('admin-project-order').value = project.sort_order || 0;
     document.getElementById('admin-project-published').checked = project.is_published !== false;
@@ -4354,10 +4417,14 @@ async function handleProjectSave(event) {
     } catch (error) {
         if (!committed && uploaded?.path) await removeStorageFile(STORAGE_BUCKETS.assets, uploaded.path);
         const missingDownloadColumns = ['PGRST204', '42703'].includes(error.code)
-            && /android_url|mac_url|prerequisites_url/i.test(error.message || '');
+            && /android_url|mac_url/i.test(error.message || '');
+        const missingPrerequisiteColumn = ['PGRST204', '42703'].includes(error.code)
+            && /prerequisites/i.test(error.message || '');
         const message = missingDownloadColumns
             ? 'Les nouveaux liens de téléchargement doivent être activés dans la base avant leur enregistrement.'
-            : error.message || 'Erreur lors de l’enregistrement.';
+            : missingPrerequisiteColumn
+                ? 'Activez la liste des prérequis dans la base avant de l’enregistrer.'
+                : error.message || 'Erreur lors de l’enregistrement.';
         setAdminStatus(committed ? 'Application enregistrée. Actualisez la page pour afficher les changements.'
             : message, committed ? 'success' : 'error');
     } finally {
@@ -4458,6 +4525,14 @@ document.getElementById('admin-info-form')?.addEventListener('submit', handleInf
 ['admin-info-title','admin-info-icon','admin-info-text','admin-info-image-url','admin-info-attachment-name','admin-info-attachment-url'].forEach(id => document.getElementById(id)?.addEventListener('input', previewAdminInfo));
 ['admin-info-file','admin-info-attachment-file'].forEach(id => document.getElementById(id)?.addEventListener('change', previewAdminInfo));
 document.getElementById('admin-project-form')?.addEventListener('submit', handleProjectSave);
+document.getElementById('admin-project-add-prerequisite').addEventListener('click', () => appendAdminProjectPrerequisite()?.focus());
+document.getElementById('admin-project-prerequisites').addEventListener('click', event => {
+    if (!event.target.closest('[data-prerequisite-remove]')) return;
+    const row = event.target.closest('[data-prerequisite-row]');
+    const sibling = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    (sibling?.querySelector('[data-prerequisite-name]') || document.getElementById('admin-project-add-prerequisite')).focus();
+});
 document.getElementById('admin-services-form')?.addEventListener('submit', handleAdminServicesSave);
 document.getElementById('admin-services-available')?.addEventListener('change', previewAdminServices);
 document.getElementById('admin-services-status-text')?.addEventListener('input', previewAdminServices);
@@ -4499,7 +4574,7 @@ document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
         closeImageLightbox();
         document.getElementById('profileModal')?.classList.remove('active');
-        document.getElementById('projectModal')?.classList.remove('active');
+        closeProjectModal();
         document.getElementById('adminModal')?.classList.remove('active');
         themePopover?.classList.remove('open');
         closeMobileMenu();
