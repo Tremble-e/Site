@@ -471,7 +471,7 @@ function enhanceCurrentTopicV2AfterSubscription(button, subscribed) {
 function copyDirectPostLink(postId) {
     const topicId = forumState.currentTopicId;
     if (!topicId) return;
-    const url = new URL(location.href);
+    const url = new URL(location.pathname, location.origin);
     url.searchParams.set('topic', topicId);
     url.searchParams.set('post', String(postId));
     url.hash = 'forum';
@@ -1531,25 +1531,97 @@ loadForumAdmin = async function forumV2LoadForumAdmin() {
 
 function setAdminForumPaneV2(name) {
     document.querySelectorAll('[data-admin-forum-v2-pane]').forEach(p => p.hidden = p.dataset.adminForumV2Pane !== name);
-    document.querySelectorAll('[data-admin-forum-v2-tab]').forEach(b => b.classList.toggle('active', b.dataset.adminForumV2Tab === name));
+    document.querySelectorAll('[data-admin-forum-v2-tab]').forEach(button => {
+        const active = button.dataset.adminForumV2Tab === name;
+        button.classList.toggle('active', active);
+        if (active) button.setAttribute('aria-current', 'true');
+        else button.removeAttribute('aria-current');
+    });
+    document.getElementById('admin-forum-new-category').hidden = name !== 'overview';
+    if (name === 'reports' || name === 'overview') loadForumAdmin();
     if (name === 'topics') loadAdminTopicsV2();
     if (name === 'messages') loadAdminMessagesV2();
+}
+
+const forumAdminPageSize = 35;
+const forumAdminPages = {
+    topic: { index: 0, request: 0, timer: 0, reload: loadAdminTopicsV2 },
+    message: { index: 0, request: 0, timer: 0, reload: loadAdminMessagesV2 }
+};
+
+function forumAdminSearch(kind, query, column, value) {
+    const state = forumAdminPages[kind];
+    if (value) {
+        // PostgREST treats asterisks as LIKE wildcards.
+        const literal = value.replace(/[\\%_]/g, '\\$&');
+        query = query.ilike(column, '%' + literal + '%');
+    }
+    const first = state.index * forumAdminPageSize;
+    return query.range(first, first + forumAdminPageSize - 1);
+}
+
+function renderForumAdminPagination(kind, count, error) {
+    const state = forumAdminPages[kind];
+    const bar = document.getElementById('admin-v2-' + kind + '-pagination');
+    if (!bar) return false;
+    bar.replaceChildren();
+    if (error) return false;
+    if (!count) {
+        state.index = 0;
+        return false;
+    }
+    const pages = Math.ceil(count / forumAdminPageSize);
+    if (state.index >= pages) {
+        state.index = pages - 1;
+        state.reload();
+        return true;
+    }
+    const status = document.createElement('span');
+    status.setAttribute('role', 'status');
+    const label = kind === 'topic' ? 'sujet' : 'message';
+    status.textContent = count + ' ' + label + (count === 1 ? '' : 's') + ' · Page ' + (state.index + 1) + ' / ' + pages;
+    const controls = document.createElement('div');
+    for (const [delta, label] of [[-1, 'Précédente'], [1, 'Suivante']]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'secondary-btn compact-btn';
+        button.textContent = label;
+        button.disabled = state.index + delta < 0 || state.index + delta >= pages;
+        button.addEventListener('click', () => {
+            state.index += delta;
+            state.reload();
+        });
+        controls.append(button);
+    }
+    bar.append(status, controls);
+    return false;
+}
+
+function scheduleForumAdminSearch(kind) {
+    const state = forumAdminPages[kind];
+    state.request += 1;
+    state.index = 0;
+    clearTimeout(state.timer);
+    state.timer = setTimeout(state.reload, 250);
 }
 
 async function loadAdminTopicsV2() {
     if (!forumState.isAdmin) return;
     const client = v2Client();
-    let query = client.from('forum_topics').select('*').order('created_at', { ascending: false }).limit(250);
+    clearTimeout(forumAdminPages.topic.timer);
+    const request = ++forumAdminPages.topic.request;
+    let query = client.from('forum_topics').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id', { ascending: false });
     const filter = forumV2State.adminTopicFilter;
     if (filter === 'active') query = query.is('deleted_at', null);
     if (filter === 'deleted') query = query.not('deleted_at', 'is', null);
     if (filter === 'locked') query = query.eq('is_locked', true).is('deleted_at', null);
     if (filter === 'solved') query = query.eq('is_solved', true).is('deleted_at', null);
-    const { data: topics, error } = await query;
+    const { data: topics, count, error } = await forumAdminSearch('topic', query, 'title', forumV2State.adminTopicSearch);
     const list = document.getElementById('admin-v2-topic-list');
-    if (!list) return;
-    if (error) { list.innerHTML = `<div class="admin-empty">${v2Esc(error.message)}</div>`; return; }
-    const filtered = (topics || []).filter(t => !forumV2State.adminTopicSearch || t.title.toLowerCase().includes(forumV2State.adminTopicSearch.toLowerCase()));
+    if (!list || request !== forumAdminPages.topic.request) return;
+    if (renderForumAdminPagination('topic', count, error)) return;
+    if (error) { list.innerHTML = '<div class="admin-empty">' + v2Esc(error.message) + '</div>'; return; }
+    const filtered = topics || [];
     const categoryIds = [...new Set(filtered.map(t => t.category_id))];
     const authorIds = [...new Set(filtered.map(t => t.author_id))];
     const [categories, profiles] = await Promise.all([
@@ -1558,6 +1630,7 @@ async function loadAdminTopicsV2() {
     ]);
     const cMap = new Map((categories.data || []).map(c => [Number(c.id), c.name]));
     const pMap = new Map((profiles.data || []).map(p => [p.user_id, p.username]));
+    if (request !== forumAdminPages.topic.request) return;
     list.dataset.topics = JSON.stringify(filtered);
     list.innerHTML = filtered.length ? filtered.map(t => `
         <article class="admin-v2-forum-row ${t.deleted_at ? 'deleted' : ''}">
@@ -1569,15 +1642,18 @@ async function loadAdminTopicsV2() {
 async function loadAdminMessagesV2() {
     if (!forumState.isAdmin) return;
     const client = v2Client();
-    let query = client.from('forum_posts').select('*').order('created_at', { ascending: false }).limit(300);
+    clearTimeout(forumAdminPages.message.timer);
+    const request = ++forumAdminPages.message.request;
+    let query = client.from('forum_posts').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id', { ascending: false });
     const filter = forumV2State.adminMessageFilter;
     if (filter === 'visible') query = query.is('deleted_at', null);
     if (filter === 'deleted') query = query.not('deleted_at', 'is', null);
-    const { data: posts, error } = await query;
+    const { data: posts, count, error } = await forumAdminSearch('message', query, 'content', forumV2State.adminMessageSearch);
     const list = document.getElementById('admin-v2-message-list');
-    if (!list) return;
-    if (error) { list.innerHTML = `<div class="admin-empty">${v2Esc(error.message)}</div>`; return; }
-    const filtered = (posts || []).filter(p => !forumV2State.adminMessageSearch || (p.content || '').toLowerCase().includes(forumV2State.adminMessageSearch.toLowerCase()));
+    if (!list || request !== forumAdminPages.message.request) return;
+    if (renderForumAdminPagination('message', count, error)) return;
+    if (error) { list.innerHTML = '<div class="admin-empty">' + v2Esc(error.message) + '</div>'; return; }
+    const filtered = posts || [];
     const topicIds = [...new Set(filtered.map(p => p.topic_id))];
     const authorIds = [...new Set(filtered.map(p => p.author_id))];
     const [topics, profiles] = await Promise.all([
@@ -1586,6 +1662,7 @@ async function loadAdminMessagesV2() {
     ]);
     const tMap = new Map((topics.data || []).map(t => [t.id, t.title]));
     const pMap = new Map((profiles.data || []).map(p => [p.user_id, p.username]));
+    if (request !== forumAdminPages.message.request) return;
     list.dataset.messages = JSON.stringify(filtered);
     list.innerHTML = filtered.length ? filtered.map(p => `
         <article class="admin-v2-forum-row ${p.deleted_at ? 'deleted' : ''}">
@@ -1787,9 +1864,9 @@ function bindForumV2Events() {
         const forumAdminTab = target.closest('[data-admin-forum-v2-tab]');
         if (forumAdminTab) { setAdminForumPaneV2(forumAdminTab.dataset.adminForumV2Tab); return; }
         const topicFilter = target.closest('[data-admin-v2-topic-filter]');
-        if (topicFilter) { forumV2State.adminTopicFilter = topicFilter.dataset.adminV2TopicFilter; document.querySelectorAll('[data-admin-v2-topic-filter]').forEach(b => b.classList.toggle('active', b === topicFilter)); await loadAdminTopicsV2(); return; }
+        if (topicFilter) { forumV2State.adminTopicFilter = topicFilter.dataset.adminV2TopicFilter; document.querySelectorAll('[data-admin-v2-topic-filter]').forEach(b => b.classList.toggle('active', b === topicFilter)); forumAdminPages.topic.index = 0; await loadAdminTopicsV2(); return; }
         const messageFilter = target.closest('[data-admin-v2-message-filter]');
-        if (messageFilter) { forumV2State.adminMessageFilter = messageFilter.dataset.adminV2MessageFilter; document.querySelectorAll('[data-admin-v2-message-filter]').forEach(b => b.classList.toggle('active', b === messageFilter)); await loadAdminMessagesV2(); return; }
+        if (messageFilter) { forumV2State.adminMessageFilter = messageFilter.dataset.adminV2MessageFilter; document.querySelectorAll('[data-admin-v2-message-filter]').forEach(b => b.classList.toggle('active', b === messageFilter)); forumAdminPages.message.index = 0; await loadAdminMessagesV2(); return; }
 
         const topicView = target.closest('[data-admin-v2-topic-view]');
         if (topicView) { closeModalById('adminModal'); goToForum(); await openForumTopic(topicView.dataset.adminV2TopicView); return; }
@@ -1872,10 +1949,12 @@ function bindForumV2Events() {
     document.getElementById('admin-v2-message-form')?.addEventListener('submit', saveAdminMessageV2);
 
     document.getElementById('admin-v2-topic-search')?.addEventListener('input', event => {
-        forumV2State.adminTopicSearch = event.target.value.trim(); loadAdminTopicsV2();
+        forumV2State.adminTopicSearch = event.target.value.trim();
+        scheduleForumAdminSearch('topic');
     });
     document.getElementById('admin-v2-message-search')?.addEventListener('input', event => {
-        forumV2State.adminMessageSearch = event.target.value.trim(); loadAdminMessagesV2();
+        forumV2State.adminMessageSearch = event.target.value.trim();
+        scheduleForumAdminSearch('message');
     });
 
     document.getElementById('account-profile-email-notifications')?.addEventListener('change', event => updateProfilePreference('email_notifications', event.target.checked));

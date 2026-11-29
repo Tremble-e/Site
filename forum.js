@@ -1506,7 +1506,7 @@ async function renderAdminReports(reports) {
 
 function openAdminCategoryEditor(category = null) {
     const form = document.getElementById('admin-forum-category-form');
-    form.hidden = false;
+    form.reset();
     document.getElementById('admin-forum-category-id').value = category?.id || '';
     document.getElementById('admin-forum-category-title').textContent = category ? 'Modifier la catégorie' : 'Nouvelle catégorie';
     document.getElementById('admin-forum-category-slug').value = category?.slug || '';
@@ -1515,7 +1515,17 @@ function openAdminCategoryEditor(category = null) {
     document.getElementById('admin-forum-category-order').value = Number(category?.sort_order || 0);
     document.getElementById('admin-forum-category-active').checked = category?.is_active !== false;
     document.getElementById('admin-forum-category-description').value = category?.description || '';
-    form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (window.adminWorkspace) window.adminWorkspace.showEditor(form);
+    else {
+        form.hidden = false;
+        form.scrollIntoView({ block: 'nearest' });
+    }
+}
+
+function closeAdminCategoryEditor() {
+    const form = document.getElementById('admin-forum-category-form');
+    if (window.adminWorkspace) window.adminWorkspace.hideEditor(form);
+    else form.hidden = true;
 }
 
 async function saveAdminCategory(event) {
@@ -1545,7 +1555,7 @@ async function saveAdminCategory(event) {
         return forumToast(error.message || 'Enregistrement impossible.');
     }
 
-    document.getElementById('admin-forum-category-form').hidden = true;
+    closeAdminCategoryEditor();
     forumState.categories = [];
     await loadForumAdmin();
     if (forumState.currentView === 'discussions' && !forumState.currentTopicId) await renderForumHome();
@@ -1846,8 +1856,8 @@ function bindForumEvents() {
 
     document.getElementById('admin-forum-category-form')?.addEventListener('submit', saveAdminCategory);
     document.getElementById('admin-forum-new-category')?.addEventListener('click', () => openAdminCategoryEditor());
-    document.getElementById('admin-forum-category-cancel')?.addEventListener('click', () => document.getElementById('admin-forum-category-form').hidden = true);
-    document.getElementById('admin-forum-category-cancel-x')?.addEventListener('click', () => document.getElementById('admin-forum-category-form').hidden = true);
+    document.getElementById('admin-forum-category-cancel')?.addEventListener('click', closeAdminCategoryEditor);
+    document.getElementById('admin-forum-category-cancel-x')?.addEventListener('click', closeAdminCategoryEditor);
     document.getElementById('admin-user-search')?.addEventListener('input', () => loadAdminUsers());
     document.querySelectorAll('.admin-tab').forEach(btn => btn.addEventListener('click', () => {
         if (btn.dataset.adminTab === 'forum') loadForumAdmin();

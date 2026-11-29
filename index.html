@@ -25,6 +25,7 @@
 <link href="forum_v2.css?v=2.38.3" rel="stylesheet"/>
 <link href="planning.css?v=2.38.3" rel="stylesheet"/>
 <link href="experience.css?v=2.39.1" rel="stylesheet"/>
+<link href="admin-tools.css?v=2.40.0" rel="stylesheet"/>
 <link href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" rel="stylesheet"/>
 </head>
 <body>
@@ -1231,30 +1232,38 @@
 <header class="admin-header">
 <div>
 <span class="section-kicker">Gestion du site</span>
-<h2><i class="fa-solid fa-sliders"></i> Administration</h2>
+<h2 id="admin-dashboard-title">Administration</h2>
 <p id="admin-session-label">Session administrateur active</p>
 </div>
 <button class="secondary-btn compact-btn" id="admin-logout-btn" type="button"><i class="fa-solid fa-arrow-right-from-bracket"></i> Déconnexion</button>
 </header>
-<div aria-label="Sections d’administration" class="admin-tabs" role="tablist">
+<div class="admin-mobile-nav"><label for="admin-section-select">Section</label><select id="admin-section-select"></select></div>
+<nav aria-label="Sections d’administration" class="admin-tabs">
 <button class="admin-tab active" data-admin-tab="documents" type="button"><i class="fa-solid fa-file-lines"></i><span>Documents</span></button>
 <button class="admin-tab" data-admin-tab="subjects" type="button"><i class="fa-solid fa-layer-group"></i><span>Matières</span></button>
 <button class="admin-tab" data-admin-tab="infos" type="button"><i class="fa-solid fa-bullhorn"></i><span>Informations</span></button>
 <button class="admin-tab" data-admin-tab="projects" type="button"><i class="fa-solid fa-laptop-code"></i><span>Applications</span></button>
 <button class="admin-tab" data-admin-tab="services" type="button"><i class="fa-solid fa-briefcase"></i><span>Services</span></button>
-<button class="admin-tab" data-admin-tab="storage" type="button"><i class="fa-solid fa-database"></i><span>Stockage</span></button>
+<button class="admin-tab" data-admin-tab="storage" type="button"><i class="fa-solid fa-image"></i><span>Portfolio</span></button>
 <button class="admin-tab" data-admin-tab="forum" type="button"><i class="fa-solid fa-comments"></i><span>Forum</span></button>
 <button class="admin-tab" data-admin-tab="users" type="button"><i class="fa-solid fa-users-gear"></i><span>Utilisateurs</span></button>
-</div>
+</nav>
+<div class="admin-workspace" id="admin-workspace">
 <section class="admin-panel active" id="admin-panel-documents">
 <div class="admin-panel-heading">
 <div><h3>Bibliothèque de cours</h3><p>Ajoutez, remplacez, déplacez ou supprimez les documents visibles dans la partie Études.</p></div>
 <button class="primary-btn compact-btn" data-admin-new="document" type="button"><i class="fa-solid fa-plus"></i> Ajouter un document</button>
 </div>
 <div class="admin-search-row">
-<div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="admin-document-search" placeholder="Rechercher un document…" type="search"/></div>
+<div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="admin-document-search" aria-label="Rechercher un document" placeholder="Rechercher un document…" type="search"/></div>
 </div>
-<div class="admin-list" id="admin-document-list"></div>
+<div class="admin-filter-controls">
+<label>Matière<select id="admin-document-subject-filter"><option value="">Toutes les matières</option></select></label>
+<label>Type<select id="admin-document-type-filter"><option value="">Tous les types</option><option value="lessons">Cours</option><option value="exercise_statements">Énoncés</option><option value="exercise_corrections">Corrections</option><option value="sheets">Fiches</option><option value="resources">Ressources</option></select></label>
+<label>Visibilité<select id="admin-document-visibility"><option value="">Tous</option><option value="published">Publiés</option><option value="draft">Masqués</option></select></label>
+</div>
+<div class="admin-list-caption"><span id="admin-document-count" role="status"></span><span id="admin-document-drop-hint">Déposer un fichier pour créer un document</span></div>
+<div class="admin-list admin-document-drop" id="admin-document-list"></div>
 <form class="admin-editor" hidden="" id="admin-document-form">
 <input id="admin-doc-id" type="hidden"/>
 <input id="admin-doc-storage-path" type="hidden"/>
@@ -1265,7 +1274,7 @@
 <label class="field"><span>Catégorie</span><select id="admin-doc-type" required=""><option value="lessons">Cours</option><option value="exercise_statements">Exercice / TD / TP — Énoncé</option><option value="exercise_corrections">Exercice / TD / TP — Correction</option><option value="sheets">Fiches &amp; Formulaires</option><option value="resources">Ressource générale</option></select></label>
 <label class="field"><span>Ordre</span><input id="admin-doc-order" min="0" step="1" type="number" value="0"/></label>
 <label class="field checkbox-field"><input checked="" id="admin-doc-published" type="checkbox"/><span>Visible sur le site</span></label>
-<label class="field field-wide"><span>Fichier</span><input accept=".pdf,.doc,.docx,.odt,.png,.jpg,.jpeg,.gif,.webp" id="admin-doc-file" type="file"/><small>PDF, Word, ODT et images — 50 Mo maximum. Laissez vide pour conserver le fichier actuel.</small></label>
+<label class="field field-wide"><span>Fichier</span><input accept=".pdf,.doc,.docx,.odt,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.zip,.png,.jpg,.jpeg,.gif,.webp" id="admin-doc-file" type="file"/><small>PDF, Word, ODT, tableurs, présentations, texte, ZIP et images. 50 Mo maximum.</small></label>
 <label class="field field-wide"><span>Ou URL du document</span><input id="admin-doc-url" placeholder="https://… ou laisser vide si vous importez un fichier" type="text"/><small>URL externe facultative. Les fichiers importés dans Planilim sont stockés dans le bucket privé Supabase et accessibles uniquement après vérification de l’adresse universitaire.</small></label>
 </div>
 <div class="admin-form-actions"><button class="secondary-btn" data-admin-cancel="document" type="button">Annuler</button><button class="primary-btn" type="submit"><i class="fa-solid fa-floppy-disk"></i> Enregistrer</button></div>
@@ -1276,13 +1285,15 @@
 <div><h3>Matières</h3><p>Gérez les catégories qui organisent vos cours, exercices et fiches.</p></div>
 <button class="primary-btn compact-btn" data-admin-new="subject" type="button"><i class="fa-solid fa-plus"></i> Ajouter une matière</button>
 </div>
+<div class="admin-search-row"><div class="search-box"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="admin-subject-search" type="search" aria-label="Rechercher une matière" placeholder="Rechercher une matière…"/></div></div>
+<p class="admin-list-caption" id="admin-subject-count" role="status"></p>
 <div class="admin-list compact-list" id="admin-subject-list"></div>
 <form class="admin-editor" hidden="" id="admin-subject-form">
 <input id="admin-subject-original-id" type="hidden"/>
 <div class="admin-editor-header"><h4 id="admin-subject-form-title">Ajouter une matière</h4><button aria-label="Fermer le formulaire" class="icon-btn" data-admin-cancel="subject" data-tooltip="Fermer le formulaire" type="button"><i class="fa-solid fa-xmark"></i></button></div>
 <div class="admin-form-grid">
-<label class="field"><span>Identifiant court</span><input id="admin-subject-id" maxlength="40" placeholder="Ex. analyse" required=""/><small>Utilisé en interne. Il ne pourra plus être modifié après création.</small></label>
 <label class="field"><span>Nom affiché</span><input id="admin-subject-name" maxlength="120" placeholder="Analyse" required=""/></label>
+<label class="field"><span>Identifiant court</span><input id="admin-subject-id" maxlength="40" placeholder="Ex. analyse" required=""/><small>Proposé à partir du nom. Définitif après la création.</small></label>
 <label class="field"><span>Icône Font Awesome</span><input id="admin-subject-icon" maxlength="100" placeholder="fa-solid fa-book" value="fa-solid fa-book"/></label>
 <label class="field"><span>Ordre</span><input id="admin-subject-order" min="0" step="1" type="number" value="0"/></label>
 <label class="field checkbox-field"><input checked="" id="admin-subject-published" type="checkbox"/><span>Visible sur le site</span></label>
@@ -1316,7 +1327,7 @@
 <label class="field field-wide"><span>Description <small class="field-optional">(facultative)</small></span><textarea id="admin-info-text" maxlength="5000" placeholder="Ajoutez une description si nécessaire…" rows="5"></textarea></label>
 <label class="field field-wide"><span>Image facultative</span><input accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.png,.jpg,.jpeg,.gif,.webp,.svg" id="admin-info-file" type="file"/><small>Image affichée directement dans l’annonce. Laissez vide pour conserver l’image actuelle.</small></label>
 <label class="field field-wide"><span>Ou URL de l’image</span><input id="admin-info-image-url" placeholder="https://…" type="url"/></label>
-<label class="field field-wide"><span>Document / fichier facultatif</span><input accept=".pdf,.doc,.docx,.odt,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.zip,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text" id="admin-info-attachment-file" type="file"/><small>PDF, Word, ODT, tableur, présentation, texte ou ZIP — 50 Mo maximum. Sur mobile, ce champ ouvre le sélecteur de fichiers.</small></label>
+<label class="field field-wide"><span>Document / fichier facultatif</span><input accept=".pdf,.doc,.docx,.odt,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.zip,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text" id="admin-info-attachment-file" type="file"/><small>PDF, Word, ODT, tableur, présentation, texte ou ZIP — 50 Mo maximum.</small></label>
 <label class="field"><span>Nom du fichier <small class="field-optional">(facultatif)</small></span><input id="admin-info-attachment-name" maxlength="180" placeholder="Ex. Formulaire complet.pdf"/></label>
 <label class="field"><span>Ou URL du fichier <small class="field-optional">(facultative)</small></span><input id="admin-info-attachment-url" placeholder="https://…" type="url"/></label>
 </div>
@@ -1329,8 +1340,14 @@
 <button class="primary-btn compact-btn" data-admin-new="project" type="button"><i class="fa-solid fa-plus"></i> Ajouter une application</button>
 </div>
 <div class="admin-search-row">
-<div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="admin-project-search" placeholder="Rechercher une application…" type="search"/></div>
+<div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="admin-project-search" aria-label="Rechercher une application" placeholder="Rechercher une application…" type="search"/></div>
 </div>
+<div class="admin-filter-controls">
+<label>Catégorie<select id="admin-project-category-filter"><option value="">Toutes</option><option value="application">Applications</option><option value="tool">Outils</option><option value="game">Jeux</option></select></label>
+<label>Statut<select id="admin-project-status-filter"><option value="">Tous</option><option value="available">Disponible</option><option value="development">En développement</option><option value="prototype">Prototype</option><option value="archived">Archivé</option></select></label>
+<label>Visibilité<select id="admin-project-visibility"><option value="">Tous</option><option value="published">Publiés</option><option value="draft">Masqués</option></select></label>
+</div>
+<p class="admin-list-caption" id="admin-project-count" role="status"></p>
 <div class="admin-list admin-project-list" id="admin-project-list"></div>
 <form class="admin-editor" hidden="" id="admin-project-form">
 <input id="admin-project-id" type="hidden"/>
@@ -1382,15 +1399,14 @@
 <section class="admin-panel" hidden="" id="admin-panel-storage">
 <div class="admin-panel-heading">
 <div>
-<h3>Stockage Supabase</h3>
-<p>Centralisez ici les médias et anciens fichiers encore servis depuis le dépôt GitHub.</p>
+<h3>Image du portfolio</h3>
 </div>
 </div>
 <div class="admin-storage-grid">
 <article class="admin-storage-card glass-panel">
 <div class="admin-storage-card-head">
 <span class="admin-storage-card-icon"><i class="fa-solid fa-user-circle"></i></span>
-<div><strong>Photo du portfolio</strong><small>Stockée dans <code>site-assets</code>, plus dans le dépôt.</small></div>
+<div><strong>Image actuelle</strong></div>
 </div>
 <div class="admin-profile-storage-preview">
 <img alt="Aperçu de la photo du portfolio" data-theme-fallback-avatar="" id="admin-profile-image-preview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='128' fill='%23111b30'/%3E%3Ccircle cx='128' cy='96' r='44' fill='%233b82f6' fill-opacity='.22'/%3E%3Cpath d='M53 221c10-45 36-68 75-68s65 23 75 68' fill='%233b82f6' fill-opacity='.22'/%3E%3Ctext x='128' y='140' text-anchor='middle' font-size='58' font-family='Arial,sans-serif' font-weight='700' fill='%23e2e8f0'%3ELC%3C/text%3E%3C/svg%3E"/>
@@ -1398,19 +1414,9 @@
 <label class="field field-wide">
 <span>Nouvelle photo</span>
 <input accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif" id="admin-profile-image-file" type="file"/>
-<small>10 Mo maximum. L'image est envoyée directement dans Supabase.</small>
+<small>PNG, JPG, WEBP ou GIF. 10 Mo maximum.</small>
 </label>
-<button class="primary-btn compact-btn" id="admin-profile-image-save" type="button"><i class="fa-solid fa-cloud-arrow-up"></i> Envoyer vers Supabase</button>
-</article>
-<article class="admin-storage-card glass-panel">
-<div class="admin-storage-card-head">
-<span class="admin-storage-card-icon"><i class="fa-solid fa-cloud-arrow-up"></i></span>
-<div><strong>Migration GitHub → Supabase</strong><small>Documents, logos, images et pièces jointes encore liés au dépôt.</small></div>
-</div>
-<p class="admin-storage-description">Le site recherche les anciennes URL locales/GitHub, copie les fichiers dans Supabase Storage puis met à jour les lignes de la base. Les liens externes sans rapport avec le dépôt ne sont pas modifiés.</p>
-<div aria-live="polite" class="admin-storage-status" id="admin-storage-migration-status" role="status">Prêt à analyser les anciens fichiers.</div>
-<button class="primary-btn" id="admin-storage-migrate" type="button"><i class="fa-solid fa-right-left"></i> Migrer les anciens fichiers</button>
-<small class="admin-storage-warning"><i class="fa-solid fa-triangle-exclamation"></i> Lancez cette opération avant de supprimer les anciens dossiers du dépôt GitHub.</small>
+<button class="primary-btn compact-btn" id="admin-profile-image-save" type="button"><i class="fa-solid fa-cloud-arrow-up"></i> Enregistrer la photo</button>
 </article>
 </div>
 </section>
@@ -1421,26 +1427,17 @@
 </div>
 <div aria-live="polite" class="forum-admin-backend-status" hidden="" id="forum-admin-backend-status" role="status"></div>
 <div class="admin-community-stats" id="admin-forum-stats"></div>
-<div aria-label="Gestion du forum" class="admin-forum-v2-tabs" role="tablist">
-<button class="active" data-admin-forum-v2-tab="overview" type="button"><i class="fa-solid fa-chart-simple"></i> Vue d’ensemble</button>
+<nav aria-label="Gestion du forum" class="admin-forum-v2-tabs">
+<button class="active" data-admin-forum-v2-tab="overview" aria-current="true" type="button"><i class="fa-solid fa-layer-group"></i> Catégories</button>
+<button data-admin-forum-v2-tab="reports" type="button"><i class="fa-regular fa-flag"></i> Signalements</button>
 <button data-admin-forum-v2-tab="topics" type="button"><i class="fa-regular fa-comments"></i> Sujets</button>
 <button data-admin-forum-v2-tab="messages" type="button"><i class="fa-regular fa-message"></i> Messages</button>
-</div>
-<div data-admin-forum-v2-pane="overview">
-<div class="admin-forum-grid">
-<div>
-<div class="admin-subheading"><h4>Catégories</h4></div>
-<div class="admin-list compact-list" id="admin-forum-category-list"></div>
-</div>
-<div>
-<div class="admin-subheading"><h4>Signalements ouverts</h4></div>
-<div class="admin-list" id="admin-forum-report-list"></div>
-</div>
-</div>
-</div>
+</nav>
+<div data-admin-forum-v2-pane="overview"><div class="admin-list compact-list" id="admin-forum-category-list"></div></div>
+<div data-admin-forum-v2-pane="reports" hidden><div class="admin-list" id="admin-forum-report-list"></div></div>
 <div data-admin-forum-v2-pane="topics" hidden="">
 <div class="admin-v2-filter-row">
-<div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="admin-v2-topic-search" placeholder="Rechercher un sujet…" type="search"/></div>
+<div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="admin-v2-topic-search" aria-label="Rechercher un sujet" placeholder="Rechercher un sujet…" type="search"/></div>
 <div class="filter-group">
 <button class="active" data-admin-v2-topic-filter="active" type="button">Actifs</button>
 <button data-admin-v2-topic-filter="locked" type="button">Verrouillés</button>
@@ -1450,10 +1447,11 @@
 </div>
 </div>
 <div class="admin-v2-forum-list" id="admin-v2-topic-list"></div>
+<div class="admin-forum-pagination" id="admin-v2-topic-pagination"></div>
 </div>
 <div data-admin-forum-v2-pane="messages" hidden="">
 <div class="admin-v2-filter-row">
-<div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="admin-v2-message-search" placeholder="Rechercher dans les messages…" type="search"/></div>
+<div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="admin-v2-message-search" aria-label="Rechercher un message" placeholder="Rechercher dans les messages…" type="search"/></div>
 <div class="filter-group">
 <button class="active" data-admin-v2-message-filter="visible" type="button">Visibles</button>
 <button data-admin-v2-message-filter="deleted" type="button">Supprimés</button>
@@ -1461,13 +1459,14 @@
 </div>
 </div>
 <div class="admin-v2-forum-list" id="admin-v2-message-list"></div>
+<div class="admin-forum-pagination" id="admin-v2-message-pagination"></div>
 </div>
 <form class="admin-editor" hidden="" id="admin-forum-category-form">
 <input id="admin-forum-category-id" type="hidden"/>
 <div class="admin-editor-header"><h4 id="admin-forum-category-title">Nouvelle catégorie</h4><button aria-label="Fermer" class="icon-btn" data-tooltip="Fermer" id="admin-forum-category-cancel-x" type="button"><i class="fa-solid fa-xmark"></i></button></div>
 <div class="admin-form-grid">
-<label class="field"><span>Identifiant (slug)</span><input id="admin-forum-category-slug" maxlength="60" pattern="[a-z0-9-]+" placeholder="mathematiques" required=""/></label>
 <label class="field"><span>Nom</span><input id="admin-forum-category-name" maxlength="100" required=""/></label>
+<label class="field"><span>Identifiant</span><input id="admin-forum-category-slug" maxlength="60" pattern="[a-z0-9\-]+" placeholder="mathematiques" required=""/><small>Proposé à partir du nom.</small></label>
 <label class="field"><span>Icône Font Awesome</span><input id="admin-forum-category-icon" maxlength="100" value="fa-solid fa-comments"/></label>
 <label class="field"><span>Ordre</span><input id="admin-forum-category-order" min="0" step="1" type="number" value="0"/></label>
 <label class="field checkbox-field"><input checked="" id="admin-forum-category-active" type="checkbox"/><span>Catégorie visible</span></label>
@@ -1480,9 +1479,10 @@
 <div class="admin-panel-heading">
 <div><h3>Utilisateurs</h3><p>Consultez l’activité, gérez les rôles, suspendez ou supprimez un compte.</p></div>
 </div>
-<div class="admin-search-row"><div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="admin-user-search" placeholder="Rechercher un membre…" type="search"/></div></div>
+<div class="admin-search-row"><div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="admin-user-search" aria-label="Rechercher un membre" placeholder="Rechercher un membre…" type="search"/></div></div>
 <div class="admin-list admin-user-list" id="admin-user-list"></div>
 </section>
+</div>
 <div aria-live="polite" class="admin-operation-status" id="admin-operation-status" role="status"></div>
 </div>
 </div>
@@ -1562,11 +1562,12 @@
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="pdf-reader.js?v=2.36.36"></script>
-<script src="script.js?v=2.39.1"></script>
+<script src="script.js?v=2.40.0"></script>
 <script src="image-viewer.js?v=2.38.3"></script>
 <script src="planning.js?v=2.36.31"></script>
-<script src="forum.js?v=2.38.3"></script>
-<script src="forum_v2.js?v=2.9.5"></script>
+<script src="forum.js?v=2.40.0"></script>
+<script src="forum_v2.js?v=2.40.0"></script>
+<script src="admin-tools.js?v=2.40.0"></script>
 
 <div aria-labelledby="site-pdf-reader-title" aria-modal="true" class="site-pdf-reader" hidden id="site-pdf-reader" role="dialog">
 <div class="site-pdf-reader-backdrop" data-pdf-reader-close></div>

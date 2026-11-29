@@ -32,32 +32,8 @@ const STORAGE_BUCKETS = {
     assets: 'site-assets'
 };
 
-const LEGACY_PROFILE_IMAGE_URL = 'image/pdp.png';
-const SUPABASE_PUBLIC_STORAGE_MARKER = '/storage/v1/object/public/';
 const COURSE_FILE_SIGNED_URL_TTL_SECONDS = 60 * 60;
 const courseFileSignedUrlCache = new Map();
-
-function isSupabaseStorageUrl(value) {
-    try {
-        const url = new URL(String(value || ''), window.location.href);
-        const supabaseHost = new URL(SUPABASE_CONFIG.url).host;
-        return url.host === supabaseHost && url.pathname.includes(SUPABASE_PUBLIC_STORAGE_MARKER);
-    } catch { return false; }
-}
-
-function isRepositoryHostedAsset(value) {
-    const raw = String(value || '').trim();
-    if (!raw || /^(data:|blob:|storage:\/\/)/i.test(raw) || isSupabaseStorageUrl(raw)) return false;
-    if (!/^https?:\/\//i.test(raw)) return true;
-    try {
-        const url = new URL(raw);
-        const host = url.hostname.toLowerCase();
-        return url.origin === window.location.origin
-            || host.endsWith('.github.io')
-            || host === 'raw.githubusercontent.com'
-            || host === 'github.com';
-    } catch { return false; }
-}
 
 function applyPortfolioProfileImage() {
     const url = String(portfolioSettings.profileImageUrl || '').trim();
@@ -890,7 +866,7 @@ function renderProjects() {
             : '';
 
         return `
-            <article class="project-card">
+            <article class="project-card" data-project-id="${escapeHtmlAttribute(project._dbId ?? '')}">
                 <div class="project-card-top">
                     <div class="project-media">${mediaElement}</div>
                     <span class="project-status ${status}" data-tooltip="${escapeHtmlAttribute(projectStatusDescriptions[status] || 'Statut du projet')}">${projectStatusLabels[status] || 'Projet'}</span>
@@ -2037,9 +2013,11 @@ function renderSubjects() {
     if (!subjectList) return;
 
     subjectList.innerHTML = myCourses.map((subject, index) => `
-        <button class="subject-btn ${index === currentSubjectIndex ? 'active' : ''}" type="button" onclick="selectSubject(${index}, 'lessons', currentExerciseTab, true)">
-            <i class="${escapeHtmlAttribute(subject.icon)}"></i><span>${escapeHtmlAttribute(subject.name)}</span>
-        </button>
+        <div class="site-subject-row">
+            <button class="subject-btn ${index === currentSubjectIndex ? 'active' : ''}" type="button" data-site-subject="${escapeHtmlAttribute(subject.id)}" onclick="selectSubject(${index}, 'lessons', currentExerciseTab, true)">
+                <i class="${escapeHtmlAttribute(subject.icon)}"></i><span>${escapeHtmlAttribute(subject.name)}</span>
+            </button>
+        </div>
     `).join('');
 
     const label = document.getElementById('subject-total-label');
@@ -3418,10 +3396,19 @@ function setAdminStatus(message = '', type = '') {
 
 function setAdminBusy(isBusy, message = '') {
     adminBusy = isBusy;
-    document.querySelectorAll('#adminModal button, #adminModal input, #adminModal select, #adminModal textarea').forEach(element => {
-        if (element.id === 'admin-close-btn') return;
-        element.disabled = isBusy;
-    });
+    if (isBusy) {
+        document.querySelectorAll('#adminModal :is(button, input, select, textarea):enabled').forEach(element => {
+            if (element.id === 'admin-close-btn') return;
+            element.dataset.adminBusyDisabled = '';
+            element.disabled = true;
+        });
+    } else {
+        document.querySelectorAll('#adminModal [data-admin-busy-disabled]').forEach(element => {
+            element.disabled = false;
+            delete element.dataset.adminBusyDisabled;
+        });
+        syncAdminDocumentSubjectField();
+    }
     if (message) setAdminStatus(message, 'working');
 }
 
@@ -3452,6 +3439,7 @@ function applyAdminAccessMode() {
         const active = document.querySelector('.admin-tab.active:not([hidden])');
         if (!active) switchAdminTab('documents');
     }
+    window.adminWorkspace?.syncNavigation();
 }
 
 async function openAdminModal() {
@@ -3486,6 +3474,7 @@ async function openAdminModal() {
 
     if (adminAuthenticated) showAdminDashboard();
     else {
+        adminModal?.setAttribute('aria-labelledby', 'admin-modal-title');
         adminLoginView.hidden = false;
         adminDashboard.hidden = true;
         window.setTimeout(() => document.getElementById('admin-password')?.focus(), 50);
@@ -3504,9 +3493,10 @@ function showAdminDashboard() {
     const label = document.getElementById('admin-session-label');
     if (label) {
         label.textContent = adminAccessMode === 'moderator'
-            ? 'Session modérateur — gestion des informations'
-            : `Connecté en tant qu’administrateur — ${SUPABASE_CONFIG.adminEmail}`;
+            ? 'Modération des informations'
+            : 'Session administrateur';
     }
+    adminModal.setAttribute('aria-labelledby', 'admin-dashboard-title');
     applyAdminAccessMode();
     renderAdminAll();
 }
@@ -3571,6 +3561,7 @@ async function logoutAdmin() {
     const logoutButton = document.getElementById('admin-logout-btn');
     if (logoutButton) logoutButton.hidden = false;
     adminDashboard.hidden = true;
+    adminModal?.setAttribute('aria-labelledby', 'admin-modal-title');
     adminLoginView.hidden = false;
     setAdminStatus('');
     document.getElementById('admin-password')?.focus();
@@ -3578,12 +3569,19 @@ async function logoutAdmin() {
 
 function switchAdminTab(tabName) {
     if (adminAccessMode === 'moderator' && tabName !== 'infos') tabName = 'infos';
-    document.querySelectorAll('.admin-tab').forEach(button => button.classList.toggle('active', button.dataset.adminTab === tabName));
+    document.querySelectorAll('.admin-tab').forEach(button => {
+        const active = button.dataset.adminTab === tabName;
+        button.classList.toggle('active', active);
+        if (active) button.setAttribute('aria-current', 'true');
+        else button.removeAttribute('aria-current');
+    });
     document.querySelectorAll('.admin-panel').forEach(panel => {
         const active = panel.id === `admin-panel-${tabName}`;
         panel.hidden = !active;
         panel.classList.toggle('active', active);
     });
+    document.getElementById('admin-workspace')?.scrollTo(0, 0);
+    window.adminWorkspace?.syncNavigation();
 }
 
 async function loadAdminCache() {
@@ -3609,17 +3607,22 @@ function renderAdminAll() {
         renderAdminInfos();
         return;
     }
+    populateAdminSubjectSelect();
     renderAdminSubjects();
     renderAdminDocuments();
     renderAdminInfos();
     renderAdminProjects();
     renderAdminServices();
     renderAdminStorage();
-    populateAdminSubjectSelect();
+}
+
+function setAdminListCount(id, visible, total, label) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = visible + ' sur ' + total + ' ' + label;
 }
 
 function adminPublishedBadge(published) {
-    return published
+    return published !== false
         ? '<span class="admin-badge published" data-tooltip="Visible par les visiteurs"><i class="fa-solid fa-eye"></i> Visible</span>'
         : '<span class="admin-badge draft" data-tooltip="Masqué aux visiteurs"><i class="fa-solid fa-eye-slash"></i> Masqué</span>';
 }
@@ -3639,6 +3642,14 @@ function populateAdminSubjectSelect() {
     const current = select.value;
     select.innerHTML = `<option value="">Aucune matière — ressource générale</option>` + adminCache.subjects.map(subject => `<option value="${escapeHtmlAttribute(subject.id)}">${escapeHtmlAttribute(subject.name)}</option>`).join('');
     if (current === '' || adminCache.subjects.some(subject => subject.id === current)) select.value = current;
+    const filter = document.getElementById('admin-document-subject-filter');
+    if (filter) {
+        const selected = filter.value;
+        filter.innerHTML = '<option value="">Toutes les matières</option>' + adminCache.subjects.map(subject =>
+            '<option value="' + escapeHtmlAttribute(subject.id) + '">' + escapeHtmlAttribute(subject.name) + '</option>'
+        ).join('');
+        filter.value = adminCache.subjects.some(subject => subject.id === selected) ? selected : '';
+    }
 }
 
 function syncAdminDocumentSubjectField() {
@@ -3666,7 +3677,16 @@ function renderAdminDocuments() {
     if (!container) return;
     const term = normalizeText(document.getElementById('admin-document-search')?.value || '');
     const subjectsById = Object.fromEntries(adminCache.subjects.map(subject => [subject.id, subject.name]));
-    const rows = adminCache.documents.filter(doc => !term || normalizeText(`${doc.title} ${doc.type === 'resources' ? 'ressources générales' : (subjectsById[doc.subject_id] || '')} ${courseTypeLabels[doc.type] || doc.type}`).includes(term));
+    const subject = document.getElementById('admin-document-subject-filter')?.value || '';
+    const type = document.getElementById('admin-document-type-filter')?.value || '';
+    const visibility = document.getElementById('admin-document-visibility')?.value || '';
+    const rows = adminCache.documents.filter(doc => {
+        if (subject && doc.subject_id !== subject) return false;
+        if (type && normalizeStudyDocumentType(doc.type) !== type) return false;
+        if (visibility && (doc.is_published !== false) !== (visibility === 'published')) return false;
+        return !term || normalizeText([doc.title, doc.file_name, subjectsById[doc.subject_id], courseTypeLabels[doc.type]].join(' ')).includes(term);
+    });
+    setAdminListCount('admin-document-count', rows.length, adminCache.documents.length, 'documents');
     if (!rows.length) {
         container.innerHTML = '<div class="admin-empty"><i class="fa-regular fa-folder-open"></i><p>Aucun document.</p></div>';
         return;
@@ -3683,14 +3703,17 @@ function renderAdminDocuments() {
 function renderAdminSubjects() {
     const container = document.getElementById('admin-subject-list');
     if (!container) return;
-    if (!adminCache.subjects.length) {
+    const term = normalizeText(document.getElementById('admin-subject-search')?.value || '');
+    const rows = adminCache.subjects.filter(subject => normalizeText(subject.name + ' ' + subject.id).includes(term));
+    setAdminListCount('admin-subject-count', rows.length, adminCache.subjects.length, 'matières');
+    if (!rows.length) {
         container.innerHTML = '<div class="admin-empty"><i class="fa-solid fa-layer-group"></i><p>Aucune matière.</p></div>';
         return;
     }
-    container.innerHTML = adminCache.subjects.map(subject => {
+    container.innerHTML = rows.map(subject => {
         const count = adminCache.documents.filter(doc => doc.subject_id === subject.id).length;
         return `
-        <article class="admin-row">
+        <article class="admin-row" data-admin-subject="${escapeHtmlAttribute(subject.id)}">
             <div class="admin-row-icon"><i class="${escapeHtmlAttribute(subject.icon || 'fa-solid fa-book')}"></i></div>
             <div class="admin-row-main"><strong>${escapeHtmlAttribute(subject.name)}</strong><span>${count} document${count > 1 ? 's' : ''} · identifiant : ${escapeHtmlAttribute(subject.id)}</span></div>
             ${adminPublishedBadge(subject.is_published)}
@@ -3731,7 +3754,16 @@ function renderAdminProjects() {
     const container = document.getElementById('admin-project-list');
     if (!container) return;
     const term = normalizeText(document.getElementById('admin-project-search')?.value || '');
-    const rows = adminCache.projects.filter(project => !term || normalizeText(`${project.name} ${project.description} ${(project.tags || []).join(' ')}`).includes(term));
+    const category = document.getElementById('admin-project-category-filter')?.value || '';
+    const status = document.getElementById('admin-project-status-filter')?.value || '';
+    const visibility = document.getElementById('admin-project-visibility')?.value || '';
+    const rows = adminCache.projects.filter(project => {
+        if (category && project.category !== category) return false;
+        if (status && projectStatus(mapProjectRow(project)) !== status) return false;
+        if (visibility && (project.is_published !== false) !== (visibility === 'published')) return false;
+        return !term || normalizeText([project.name, project.description, ...(project.tags || [])].join(' ')).includes(term);
+    });
+    setAdminListCount('admin-project-count', rows.length, adminCache.projects.length, 'applications');
     if (!rows.length) {
         container.innerHTML = '<div class="admin-empty"><i class="fa-solid fa-laptop-code"></i><p>Aucune application.</p></div>';
         return;
@@ -3779,6 +3811,7 @@ async function saveAdminProfileImage() {
     if (!isAllowedImageFile(file)) return setAdminStatus('Image invalide ou supérieure à 10 Mo.', 'error');
 
     let uploaded = null;
+    let committed = false;
     try {
         setAdminBusy(true, 'Envoi de la photo vers Supabase…');
         uploaded = await uploadAdminFile(STORAGE_BUCKETS.assets, 'site/profile', file);
@@ -3792,136 +3825,19 @@ async function saveAdminProfileImage() {
             updated_at: new Date().toISOString()
         }, { onConflict: 'id' });
         if (error) throw error;
+        committed = true;
         portfolioSettings.profileImageUrl = uploaded.url;
         portfolioSettings.profileImageStoragePath = uploaded.path;
         applyPortfolioProfileImage();
         renderAdminStorage();
-        if (input) input.value = '';
+        input.value = '';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
         if (oldPath && oldPath !== uploaded.path) await removeStorageFile(STORAGE_BUCKETS.assets, oldPath);
-        setAdminStatus('Photo du portfolio stockée dans Supabase.', 'success');
+        setAdminStatus('Photo du portfolio enregistrée.', 'success');
     } catch (error) {
-        if (uploaded?.path) await removeStorageFile(STORAGE_BUCKETS.assets, uploaded.path);
-        setAdminStatus(error.message || 'Impossible d’envoyer la photo.', 'error');
-    } finally {
-        setAdminBusy(false);
-    }
-}
-
-function storageMigrationMessage(message, type = '') {
-    const el = document.getElementById('admin-storage-migration-status');
-    if (!el) return;
-    el.textContent = message;
-    el.className = `admin-storage-status ${type}`.trim();
-}
-
-function legacyAssetFileName(sourceUrl, fallback = 'fichier') {
-    try {
-        const u = new URL(sourceUrl, window.location.href);
-        const name = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || fallback);
-        return sanitizeStorageName(name || fallback);
-    } catch { return sanitizeStorageName(fallback); }
-}
-
-async function fetchLegacyAsset(sourceUrl, fallbackName = 'fichier') {
-    const resolved = new URL(sourceUrl, window.location.href).href;
-    const response = await fetch(resolved, { cache: 'no-store', credentials: 'omit' });
-    if (!response.ok) throw new Error(`Impossible de récupérer ${resolved} (${response.status}).`);
-    const blob = await response.blob();
-    return new File([blob], legacyAssetFileName(resolved, fallbackName), { type: blob.type || 'application/octet-stream' });
-}
-
-async function migrateLegacyAsset(sourceUrl, bucket, folder, fallbackName, maxBytes) {
-    const file = await fetchLegacyAsset(sourceUrl, fallbackName);
-    if (maxBytes && file.size > maxBytes) throw new Error(`${file.name} dépasse la taille autorisée.`);
-    return uploadAdminFile(bucket, folder, file);
-}
-
-function collectRepositoryMigrationCandidates() {
-    const candidates = [];
-    for (const doc of adminCache.documents || []) {
-        if (isRepositoryHostedAsset(doc.url)) candidates.push({ kind: 'document', id: doc.id, label: doc.title || `Document ${doc.id}`, url: doc.url });
-    }
-    for (const project of adminCache.projects || []) {
-        if (isRepositoryHostedAsset(project.logo_url)) candidates.push({ kind: 'project-logo', id: project.id, label: project.name || `Projet ${project.id}`, url: project.logo_url });
-    }
-    for (const info of adminCache.infos || []) {
-        if (isRepositoryHostedAsset(info.image_url)) candidates.push({ kind: 'info-image', id: info.id, label: info.title || `Information ${info.id}`, url: info.image_url });
-        if (isRepositoryHostedAsset(info.attachment_url)) candidates.push({ kind: 'info-file', id: info.id, label: info.attachment_name || info.title || `Information ${info.id}`, url: info.attachment_url });
-    }
-    if (!portfolioSettings.profileImageUrl || isRepositoryHostedAsset(portfolioSettings.profileImageUrl)) {
-        candidates.push({ kind: 'profile-image', id: 1, label: 'Photo du portfolio', url: portfolioSettings.profileImageUrl || LEGACY_PROFILE_IMAGE_URL });
-    }
-    return candidates;
-}
-
-async function migrateRepositoryAssetsToSupabase() {
-    if (!adminAuthenticated || adminAccessMode !== 'admin' || !supabaseClient || adminBusy) return;
-    const candidates = collectRepositoryMigrationCandidates();
-    if (!candidates.length) {
-        storageMigrationMessage('Aucun fichier dépendant de GitHub n’a été détecté.', 'success');
-        return;
-    }
-
-    const confirmed = await siteConfirm({
-        title: 'Migrer vers Supabase ?',
-        message: `${candidates.length} fichier${candidates.length > 1 ? 's' : ''} à transférer.`,
-        detail: 'Les fichiers sont d’abord copiés dans Supabase, puis les URL de la base sont remplacées. Ne supprimez pas encore les anciens fichiers GitHub pendant l’opération.',
-        confirmLabel: 'Lancer la migration'
-    });
-    if (!confirmed) return;
-
-    let done = 0;
-    const failures = [];
-    try {
-        setAdminBusy(true, 'Migration des anciens fichiers…');
-        for (const item of candidates) {
-            storageMigrationMessage(`Migration ${done + 1}/${candidates.length} — ${item.label}`);
-            try {
-                if (item.kind === 'document') {
-                    const uploaded = await migrateLegacyAsset(item.url, STORAGE_BUCKETS.documents, 'documents/migrated', `document-${item.id}`, 50 * 1024 * 1024);
-                    const { error } = await supabaseClient.from('documents').update({ url: privateCourseStorageReference(uploaded.path), storage_path: uploaded.path, file_name: legacyAssetFileName(item.url, `document-${item.id}`) }).eq('id', item.id);
-                    if (error) { await removeStorageFile(STORAGE_BUCKETS.documents, uploaded.path); throw error; }
-                } else if (item.kind === 'project-logo') {
-                    const uploaded = await migrateLegacyAsset(item.url, STORAGE_BUCKETS.assets, 'projets/migrated', `projet-${item.id}`, 10 * 1024 * 1024);
-                    const { error } = await supabaseClient.from('projects').update({ logo_url: uploaded.url, logo_storage_path: uploaded.path }).eq('id', item.id);
-                    if (error) { await removeStorageFile(STORAGE_BUCKETS.assets, uploaded.path); throw error; }
-                } else if (item.kind === 'info-image') {
-                    const uploaded = await migrateLegacyAsset(item.url, STORAGE_BUCKETS.assets, 'informations/images/migrated', `info-${item.id}`, 10 * 1024 * 1024);
-                    const { error } = await supabaseClient.from('info_blocks').update({ image_url: uploaded.url, image_storage_path: uploaded.path }).eq('id', item.id);
-                    if (error) { await removeStorageFile(STORAGE_BUCKETS.assets, uploaded.path); throw error; }
-                } else if (item.kind === 'info-file') {
-                    const uploaded = await migrateLegacyAsset(item.url, STORAGE_BUCKETS.assets, 'informations/files/migrated', `info-fichier-${item.id}`, 50 * 1024 * 1024);
-                    const { error } = await supabaseClient.from('info_blocks').update({ attachment_url: uploaded.url, attachment_storage_path: uploaded.path, attachment_name: legacyAssetFileName(item.url, `fichier-${item.id}`) }).eq('id', item.id);
-                    if (error) { await removeStorageFile(STORAGE_BUCKETS.assets, uploaded.path); throw error; }
-                } else if (item.kind === 'profile-image') {
-                    const uploaded = await migrateLegacyAsset(item.url, STORAGE_BUCKETS.assets, 'site/profile', 'pdp.png', 10 * 1024 * 1024);
-                    const { error } = await supabaseClient.from('portfolio_settings').upsert({
-                        id: 1,
-                        services_available: portfolioSettings.servicesAvailable !== false,
-                        services_status_text: portfolioSettings.servicesStatusText || 'Services disponibles actuellement',
-                        profile_image_url: uploaded.url,
-                        profile_image_storage_path: uploaded.path,
-                        updated_at: new Date().toISOString()
-                    }, { onConflict: 'id' });
-                    if (error) { await removeStorageFile(STORAGE_BUCKETS.assets, uploaded.path); throw error; }
-                }
-                done += 1;
-            } catch (error) {
-                console.error('Migration Supabase :', item, error);
-                failures.push(`${item.label} : ${error.message || 'échec'}`);
-            }
-        }
-        await Promise.all([loadAdminCache(), loadPortfolioSettings(), loadRemoteContent()]);
-        refreshDynamicContent();
-        renderAdminAll();
-        applyPortfolioProfileImage();
-        if (failures.length) {
-            storageMigrationMessage(`${done}/${candidates.length} fichiers migrés. ${failures.length} échec(s) — consultez la console.`, 'warning');
-            setAdminStatus('Migration partielle : certains fichiers n’ont pas pu être copiés.', 'error');
-        } else {
-            storageMigrationMessage(`${done} fichier${done > 1 ? 's' : ''} migré${done > 1 ? 's' : ''}. Le contenu ne dépend plus de ces fichiers GitHub.`, 'success');
-            setAdminStatus('Migration GitHub → Supabase terminée.', 'success');
-        }
+        if (!committed && uploaded?.path) await removeStorageFile(STORAGE_BUCKETS.assets, uploaded.path);
+        setAdminStatus(committed ? 'Photo enregistrée. Actualisez la page pour afficher le changement.'
+            : error.message || 'Impossible d’envoyer la photo.', committed ? 'success' : 'error');
     } finally {
         setAdminBusy(false);
     }
@@ -3968,17 +3884,17 @@ async function handleAdminServicesSave(event) {
     }
 }
 
-function showAdminEditor(kind, editing = false) {
-    const form = document.getElementById(`admin-${kind}-form`);
+function showAdminEditor(kind) {
+    const form = document.getElementById('admin-' + kind + '-form');
     if (!form) return;
-    form.hidden = false;
-    form.scrollIntoView({ behavior: motionReduced ? 'auto' : 'smooth', block: 'nearest' });
-    const first = form.querySelector('input:not([type="hidden"]), textarea, select');
-    window.setTimeout(() => first?.focus(), 80);
+    if (window.adminWorkspace) window.adminWorkspace.showEditor(form);
+    else form.hidden = false;
 }
 
 function hideAdminEditor(kind) {
-    document.getElementById(`admin-${kind}-form`)?.setAttribute('hidden', '');
+    const form = document.getElementById('admin-' + kind + '-form');
+    if (window.adminWorkspace) window.adminWorkspace.hideEditor(form);
+    else if (form) form.hidden = true;
 }
 
 function resetAdminDocumentForm() {
@@ -4008,6 +3924,7 @@ function editAdminDocument(id) {
     document.getElementById('admin-doc-published').checked = doc.is_published !== false;
     document.getElementById('admin-document-form-title').textContent = 'Modifier le document';
     syncAdminDocumentSubjectField();
+    window.adminWorkspace?.currentFile('admin-doc-file', doc.file_name || (doc.storage_path ? doc.title : ''));
     showAdminEditor('document', true);
 }
 
@@ -4101,6 +4018,8 @@ function editAdminInfo(id) {
     document.getElementById('admin-info-published').checked = info.is_published !== false;
     document.getElementById('admin-info-form-title').textContent = 'Modifier l’information';
     previewAdminInfo();
+    window.adminWorkspace?.currentFile('admin-info-file', info.image_url ? 'Image actuelle' : '');
+    window.adminWorkspace?.currentFile('admin-info-attachment-file', info.attachment_url ? info.attachment_name || 'Pièce jointe actuelle' : '');
     showAdminEditor('info', true);
 }
 
@@ -4137,6 +4056,7 @@ function editAdminProject(id) {
     document.getElementById('admin-project-order').value = project.sort_order || 0;
     document.getElementById('admin-project-published').checked = project.is_published !== false;
     document.getElementById('admin-project-form-title').textContent = 'Modifier l’application';
+    window.adminWorkspace?.currentFile('admin-project-logo-file', project.logo_url ? 'Logo actuel' : '');
     showAdminEditor('project', true);
 }
 
@@ -4185,16 +4105,25 @@ async function uploadAdminFile(bucket, folder, file) {
 
 async function removeStorageFile(bucket, path) {
     if (!path) return;
-    const { error } = await supabaseClient.storage.from(bucket).remove([path]);
-    if (error) console.warn('Fichier non supprimé du stockage :', error);
+    try {
+        const { error } = await supabaseClient.storage.from(bucket).remove([path]);
+        if (error) throw error;
+    } catch (error) {
+        console.warn('Fichier non supprimé du stockage :', error);
+    }
 }
 
 async function afterAdminMutation(message) {
-    await loadAdminCache();
-    await loadRemoteContent();
-    refreshDynamicContent();
-    renderAdminAll();
-    setAdminStatus(message, 'success');
+    try {
+        await loadAdminCache();
+        await loadRemoteContent();
+        refreshDynamicContent();
+        renderAdminAll();
+        setAdminStatus(message, 'success');
+    } catch (error) {
+        console.warn('Actualisation de l’administration :', error);
+        setAdminStatus(message + ' Actualisez la page pour afficher les changements.', 'success');
+    }
 }
 
 async function handleDocumentSave(event) {
@@ -4207,6 +4136,7 @@ async function handleDocumentSave(event) {
     let url = typedExternalUrl;
     let storagePath = document.getElementById('admin-doc-storage-path').value || '';
     let uploaded = null;
+    let committed = false;
     const previousStoragePath = old?.storage_path || '';
 
     try {
@@ -4245,6 +4175,7 @@ async function handleDocumentSave(event) {
         };
 
         await saveDbRecord('documents', payload, id || null);
+        committed = true;
 
         if (uploaded && previousStoragePath && previousStoragePath !== uploaded.path) {
             await removeStorageFile(STORAGE_BUCKETS.documents, previousStoragePath);
@@ -4255,8 +4186,9 @@ async function handleDocumentSave(event) {
         hideAdminEditor('document');
         await afterAdminMutation(id ? 'Document modifié.' : 'Document ajouté.');
     } catch (error) {
-        if (uploaded?.path) await removeStorageFile(STORAGE_BUCKETS.documents, uploaded.path);
-        setAdminStatus(error.message || 'Erreur lors de l’enregistrement.', 'error');
+        if (!committed && uploaded?.path) await removeStorageFile(STORAGE_BUCKETS.documents, uploaded.path);
+        setAdminStatus(committed ? 'Document enregistré. Actualisez la page pour afficher les changements.'
+            : error.message || 'Erreur lors de l’enregistrement.', committed ? 'success' : 'error');
     } finally {
         setAdminBusy(false);
         syncAdminDocumentSubjectField();
@@ -4306,6 +4238,7 @@ async function handleInfoSave(event) {
     let attachmentName = document.getElementById('admin-info-attachment-name').value.trim();
     let uploadedImage = null;
     let uploadedAttachment = null;
+    let committed = false;
 
     try {
         setAdminBusy(true, 'Enregistrement de l’information…');
@@ -4350,6 +4283,7 @@ async function handleInfoSave(event) {
         };
 
         await saveDbRecord('info_blocks', payload, id || null);
+        committed = true;
 
         if (uploadedImage && old?.image_storage_path && old.image_storage_path !== uploadedImage.path) {
             await removeStorageFile(STORAGE_BUCKETS.assets, old.image_storage_path);
@@ -4363,9 +4297,10 @@ async function handleInfoSave(event) {
         const scheduled = isPublished && publishAt && publishAt.getTime() > Date.now();
         await afterAdminMutation(id ? (scheduled ? 'Information modifiée et reprogrammée.' : 'Information modifiée.') : (scheduled ? 'Information programmée.' : (isPublished ? 'Information publiée.' : 'Information enregistrée en brouillon.')));
     } catch (error) {
-        if (uploadedImage?.path) await removeStorageFile(STORAGE_BUCKETS.assets, uploadedImage.path);
-        if (uploadedAttachment?.path) await removeStorageFile(STORAGE_BUCKETS.assets, uploadedAttachment.path);
-        setAdminStatus(error.message || 'Erreur lors de l’enregistrement.', 'error');
+        if (!committed && uploadedImage?.path) await removeStorageFile(STORAGE_BUCKETS.assets, uploadedImage.path);
+        if (!committed && uploadedAttachment?.path) await removeStorageFile(STORAGE_BUCKETS.assets, uploadedAttachment.path);
+        setAdminStatus(committed ? 'Information enregistrée. Actualisez la page pour afficher les changements.'
+            : error.message || 'Erreur lors de l’enregistrement.', committed ? 'success' : 'error');
     } finally {
         setAdminBusy(false);
     }
@@ -4380,6 +4315,7 @@ async function handleProjectSave(event) {
     let logoUrl = document.getElementById('admin-project-logo-url').value.trim();
     let storagePath = document.getElementById('admin-project-storage-path').value || '';
     let uploaded = null;
+    let committed = false;
     try {
         const downloadPayload = projectDownloadPayload(old);
         setAdminBusy(true, 'Enregistrement de l’application…');
@@ -4408,6 +4344,7 @@ async function handleProjectSave(event) {
             is_published: document.getElementById('admin-project-published').checked
         };
         await saveDbRecord('projects', payload, id || null);
+        committed = true;
         if (uploaded && old?.logo_storage_path && old.logo_storage_path !== uploaded.path) {
             await removeStorageFile(STORAGE_BUCKETS.assets, old.logo_storage_path);
         }
@@ -4415,12 +4352,14 @@ async function handleProjectSave(event) {
         hideAdminEditor('project');
         await afterAdminMutation(id ? 'Application modifiée.' : 'Application ajoutée.');
     } catch (error) {
-        if (uploaded?.path) await removeStorageFile(STORAGE_BUCKETS.assets, uploaded.path);
+        if (!committed && uploaded?.path) await removeStorageFile(STORAGE_BUCKETS.assets, uploaded.path);
         const missingDownloadColumns = ['PGRST204', '42703'].includes(error.code)
             && /android_url|mac_url|prerequisites_url/i.test(error.message || '');
-        setAdminStatus(missingDownloadColumns
+        const message = missingDownloadColumns
             ? 'Les nouveaux liens de téléchargement doivent être activés dans la base avant leur enregistrement.'
-            : error.message || 'Erreur lors de l’enregistrement.', 'error');
+            : error.message || 'Erreur lors de l’enregistrement.';
+        setAdminStatus(committed ? 'Application enregistrée. Actualisez la page pour afficher les changements.'
+            : message, committed ? 'success' : 'error');
     } finally {
         setAdminBusy(false);
     }
@@ -4499,6 +4438,7 @@ document.getElementById('admin-password-toggle')?.addEventListener('click', () =
 document.querySelectorAll('.admin-tab').forEach(button => button.addEventListener('click', () => switchAdminTab(button.dataset.adminTab)));
 document.querySelectorAll('[data-admin-new]').forEach(button => button.addEventListener('click', () => {
     const kind = button.dataset.adminNew;
+    if (kind === 'document' && window.adminWorkspace) return window.adminWorkspace.createFilteredDocument();
     if (kind === 'document') resetAdminDocumentForm();
     if (kind === 'subject') resetAdminSubjectForm();
     if (kind === 'info') resetAdminInfoForm();
@@ -4522,7 +4462,6 @@ document.getElementById('admin-services-form')?.addEventListener('submit', handl
 document.getElementById('admin-services-available')?.addEventListener('change', previewAdminServices);
 document.getElementById('admin-services-status-text')?.addEventListener('input', previewAdminServices);
 document.getElementById('admin-profile-image-save')?.addEventListener('click', saveAdminProfileImage);
-document.getElementById('admin-storage-migrate')?.addEventListener('click', migrateRepositoryAssetsToSupabase);
 document.getElementById('admin-document-search')?.addEventListener('input', renderAdminDocuments);
 document.getElementById('admin-project-search')?.addEventListener('input', renderAdminProjects);
 

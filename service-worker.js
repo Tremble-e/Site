@@ -1,7 +1,7 @@
 'use strict';
 
-const SHELL_CACHE = 'tremble-shell-v2.39.1';
-const RUNTIME_CACHE = 'tremble-runtime-v2.39.1';
+const SHELL_CACHE = 'tremble-shell-v2.40.0';
+const RUNTIME_CACHE = 'tremble-runtime-v2.40.0';
 const OFFLINE_DOCUMENT_CACHE = 'tremble-offline-documents-v1';
 
 const SHELL_ASSETS = [
@@ -13,11 +13,14 @@ const SHELL_ASSETS = [
     './forum.css?v=2.38.3',
     './forum_v2.css?v=2.38.3',
     './pdf-reader.js?v=2.36.36',
-    './script.js?v=2.39.1',
+    './script.js?v=2.40.0',
+    './admin-tools.js?v=2.40.0',
+    './admin-tools.css?v=2.40.0',
+    './vendor/fontawesome/catalog.json?v=6.4.0',
     './image-viewer.js?v=2.38.3',
     './planning.js?v=2.36.31',
-    './forum.js?v=2.38.3',
-    './forum_v2.js?v=2.9.5',
+    './forum.js?v=2.40.0',
+    './forum_v2.js?v=2.40.0',
     './manifest.webmanifest',
     './site-logo.svg',
     './pwa-icon-192.png',

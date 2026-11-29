@@ -78,6 +78,24 @@ const platforms = [
     ['prerequisites_url', 'Prérequis', 'admin-project-prerequisites-url']
 ];
 
+test('an uploaded logo is retained when refreshing the saved application fails', async () => {
+    const { ctx, get } = harness();
+    const removed = [];
+    const logo = { path: 'projets/new.png', url: 'https://example.com/new.png' };
+    ctx.uploadAdminFile = async () => logo;
+    ctx.removeStorageFile = async (bucket, path) => removed.push(path);
+    ctx.afterAdminMutation = async () => { throw new Error('Refresh unavailable'); };
+    ctx.adminCache.projects = [{ id: 7, name: 'Demo', logo_storage_path: 'projets/old.png' }];
+    get('admin-project-id').value = '7';
+    get('admin-project-logo-file').files = [{ name: 'new.png' }];
+
+    await ctx.handleProjectSave({ preventDefault() {} });
+
+    assert.equal(ctx.saved.payload.logo_storage_path, logo.path);
+    assert.deepEqual(removed, ['projets/old.png']);
+    assert.equal(ctx.messageKind, 'success');
+});
+
 for (let mask = 0; mask < 16; mask++) {
     test('only populated platforms appear in cards and details: combination ' + mask, () => {
         const { ctx, get } = harness();
